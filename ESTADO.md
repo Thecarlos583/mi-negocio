@@ -1,0 +1,29 @@
+# ESTADO de mi-negocio
+Actualizado: 13-nov-2026. Contexto del negocio: `%USERPROFILE%\agencia-carlos\AGENTS.md` y `contexto\proyectos.md`.
+
+## Qué es
+**Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2, estilo vidrio, pestañas Inicio, Clientes, Prospectos y Metas).
+
+## Cómo está hecho
+- HTML, CSS y JS sin build ni librerías. Los datos viven **solo en el teléfono** (IndexedDB).
+- El repo es **público y no tiene datos**. Los datos van y vienen por el repo privado `mi-negocio-datos` (buzón), con un token fino de GitHub que solo da acceso a ese repo.
+- `js/logica/` tiene funciones puras con pruebas (`npm test`), `js/ui/` una pantalla por pestaña y `js/sync.js` el buzón.
+
+## Cómo se publica
+1. `npm test`.
+2. Subir `VERSION` en `sw.js` y agregar los archivos nuevos a `ARCHIVOS`.
+3. `git push`. Pages publica en 1 o 2 minutos y el teléfono avisa «Hay una versión nueva».
+
+## Terminado
+- v2 completa (22-oct al 1-nov): tandas, seguimientos, cobros con mensajes sin rayas largas, metas (camioneta), cambios desde el chat, barra de vidrio.
+
+## Pendientes, en orden de prioridad
+1. Dejar cargada la semana completa de tandas (30 por día) en `mi-negocio-datos`.
+2. No mostrar «lo que funciona y lo que no» ni pedir que se clasifiquen los ~500 prospectos viejos (están muertos).
+
+## Decisiones importantes
+- Nunca repetir un teléfono: cada número existe una sola vez (prospecto, historial o cliente).
+- Las pruebas usan datos ficticios. Este repo es público: jamás poner aquí datos reales.
+
+## Archivos de referencia
+`LEEME.md`. Prompts en `agencia-carlos\claude\`: `prompt_app_mi_negocio.md`, `prompt_mi_negocio_v2.md`, `prompt_modulo_10_panel.md` y `prompt_modulo_sincronizacion.md`.
