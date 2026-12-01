@@ -4,7 +4,7 @@ import { hoyISO, uid, fechaCorta, aFecha } from '../util.js';
 import { normalizarTelefono } from '../telefono.js';
 import * as C from '../logica/cobros.js';
 import { nuevoCliente } from '../logica/cambios.js';
-import { linkWhatsApp } from '../logica/prospectos.js';
+import { linkWhatsApp, dondeEsta, cambiarEtapa } from '../logica/prospectos.js';
 import { tasa } from '../tasa.js';
 import { $, esc, abrirHoja, cerrarHoja, aviso, abrirWhatsApp, iconoCliente, plural } from './comun.js';
 
@@ -38,18 +38,18 @@ export function cobrar(id, tipo) {
 }
 
 export function pintarClientes(el) {
-  const hoy = hoyISO(), activos = s.clientes.filter(c => c.estado !== 'Retirado');
+  const hoy = hoyISO(), activos = s.clientes.filter(C.estaActivo);
   const deben = C.porCobrar(s.clientes, hoy);
   el.innerHTML = `
     <h1>Clientes</h1>
     <p class="sub">Quién te paga, cuánto y cuándo toca</p>
-    <button class="btn dark full" style="margin-bottom:12px" data-nuevo-cliente>＋ Agregar cliente</button>
+    <button class="btn dark full" style="margin-bottom:12px" data-nuevo-cliente>Agregar cliente</button>
     <div class="card glass"><div class="row">
       <div><div class="lbl">Activos</div><div class="big" data-n="${activos.length}">${activos.length}</div></div>
       <div><div class="lbl">Fijo al mes</div><div class="big" data-n="${C.ingresoFijo(s.clientes)}" data-fmt="usd">${C.usdTxt(C.ingresoFijo(s.clientes))}</div></div>
       <div><div class="lbl">Deben</div><div class="big" ${deben ? 'style="color:#a8322e"' : ''} data-n="${deben}" data-fmt="usd">${C.usdTxt(deben)}</div></div>
     </div></div>
-    ${s.clientes.length ? s.clientes.map(c => tarjeta(c, hoy)).join('') : '<div class="card glass"><p class="vacio">Todavía no tienes clientes. El primero está cerca.</p></div>'}`;
+    ${activos.length ? activos.map(c => tarjeta(c, hoy)).join('') : '<div class="card glass"><p class="vacio">Todavía no tienes clientes. El primero está cerca.</p></div>'}`;
 }
 
 function tarjeta(c, hoy) {
@@ -110,13 +110,27 @@ export function formCliente(c = null, { datos = {}, alGuardar } = {}) {
         <label class="f">Cobra el día<input name="diaCobro" inputmode="numeric" placeholder="14"></label></div>`
       : `<div class="row"><label class="f">Cobra el día<input name="diaCobro" inputmode="numeric" value="${v.diaCobro || ''}" placeholder="Al publicar"></label>
         <label class="f">${C.palabraEntrega(v)} el<input name="publicada" type="date" value="${v.publicada || ''}"></label></div>`}
+      <div id="f-tel-aviso"></div>
       <button class="btn dark full" style="margin-top:8px" type="submit">Guardar cliente</button>
       ${!nuevo ? listaPagos(c) : ''}
+      ${!nuevo ? `<div id="f-quitar" style="margin-top:18px"><button class="btn light full" type="button" data-quitar>Quitar cliente</button></div>` : ''}
     </form>`);
   const f = $('#f-cliente', cuerpo);
+  let pasarAcliente = null;          // teléfono que ya estaba en prospectos o historial y aceptaste pasarlo a cliente
+  const telDatos = normalizarTelefono(datos.telefono);
   f.addEventListener('submit', async e => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f));
+    const tel = normalizarTelefono(d.telefono);
+    const ya = tel && !(alGuardar && tel === telDatos) ? dondeEsta(s, tel, c?.id) : null;
+    if (ya?.donde === 'cliente') { aviso(`Ese número ya es de ${ya.c.negocio}${C.estaActivo(ya.c) ? '' : ' (archivado)'}`); return; }
+    if (ya && !(c && c.telefono === tel) && pasarAcliente !== tel) {
+      $('#f-tel-aviso', cuerpo).innerHTML = `<div class="nota-caja"><p class="small">Ese número ya está en ${ya.donde === 'prospecto' ? `tus prospectos (${esc(ya.p.negocio)}, ${esc(ya.p.etapa)})` : 'tu historial de prospectos'}. Si guardas, pasa a ser cliente y sale de prospectos.</p>
+        <button class="btn dark full" type="submit" style="margin-top:8px">Sí, pasarlo a cliente</button></div>`;
+      pasarAcliente = tel;
+      return;
+    }
+    if (ya?.donde === 'prospecto') cambiarEtapa(s, ya.p, 'Cliente', {}, hoyISO());
     const dia = Math.min(31, Math.max(0, parseInt(d.diaCobro, 10) || 0)) || null;
     const base = { negocio: d.negocio.trim(), contacto: d.contacto.trim(), zona: d.zona.trim(), telefono: normalizarTelefono(d.telefono), servicio: d.servicio,
       instalacion: leerNumSuelto(d.instalacion), mensual: leerNumSuelto(d.mensual) };
@@ -144,6 +158,18 @@ export function formCliente(c = null, { datos = {}, alGuardar } = {}) {
     await guardar();
   });
   cuerpo.addEventListener('click', async e => {
+    if (e.target.closest('[data-quitar]')) {
+      e.preventDefault();
+      $('#f-quitar', cuerpo).innerHTML = `<div class="nota-caja"><p class="small"><b>¿Quitar a ${esc(c.negocio)}?</b> Sale de la lista, de los totales y de los cobros. Sus pagos se guardan y lo puedes restaurar desde Ajustes.</p>
+        <div class="row" style="margin-top:8px;gap:8px"><button class="btn dark" type="button" data-quitar-si>Sí, quitar</button><button class="btn light" type="button" data-quitar-no>Cancelar</button></div></div>`;
+      return;
+    }
+    if (e.target.closest('[data-quitar-no]')) { e.preventDefault(); $('#f-quitar', cuerpo).innerHTML = '<button class="btn light full" type="button" data-quitar>Quitar cliente</button>'; return; }
+    if (e.target.closest('[data-quitar-si]')) {
+      e.preventDefault();
+      C.archivarCliente(c, hoyISO());
+      cerrarHoja(true); aviso(`${c.negocio} quedó archivado`); await guardar(); return;
+    }
     const b = e.target.closest('[data-borrar-pago]'); if (!b) return;
     e.preventDefault();
     c.pagos = c.pagos.filter(p => p.id !== b.dataset.borrarPago);

@@ -8,6 +8,11 @@ export const esPagina = c => c.servicio === 'Página web';
 export const palabraEntrega = c => (esPagina(c) ? 'Publicada' : 'Entregado');
 const QUE = { 'Página web': 'su página', 'Sistema de control': 'su sistema', 'Panel del dueño': 'su panel', 'Asistente de WhatsApp': 'su asistente' };
 
+// Quitar un cliente lo archiva: sale de la lista, de los totales y de los cobros; sus pagos se guardan.
+export const estaActivo = c => c.estado !== 'Retirado';
+export function archivarCliente(c, hoy) { c.estado = 'Retirado'; c.retirado = hoy; }
+export function restaurarCliente(c) { c.estado = 'Activo'; c.retirado = null; }
+
 const r2 = n => Math.round(n * 100) / 100;
 const suma = l => r2(l.reduce((t, x) => t + (+x.monto || 0), 0));
 export const pagosDe = (c, concepto) => (c.pagos || []).filter(p => p.concepto === concepto);

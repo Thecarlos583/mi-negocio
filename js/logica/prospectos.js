@@ -16,6 +16,17 @@ export const ETAPAS_HOJA = [
 const telefonosDe = lista => lista.map(x => x.telefono).filter(Boolean);
 export const todosLosTelefonos = s => new Set([...telefonosDe(s.prospectos), ...telefonosDe(s.historial), ...telefonosDe(s.clientes)]);
 
+// Dónde está ya un teléfono: en otro cliente, en prospectos o en el historial (o null).
+export function dondeEsta(s, telefono, idCliente = null) {
+  const t = normalizarTelefono(telefono);
+  if (!t) return null;
+  const c = s.clientes.find(x => x.telefono === t && x.id !== idCliente);
+  if (c) return { donde: 'cliente', c };
+  const p = s.prospectos.find(x => x.telefono === t);
+  if (p) return { donde: 'prospecto', p };
+  return s.historial.some(h => h.telefono === t) ? { donde: 'historial' } : null;
+}
+
 // ---------- Tandas ----------
 export function validarTanda(obj) {
   if (!obj || typeof obj !== 'object') return 'No es una tanda.';
