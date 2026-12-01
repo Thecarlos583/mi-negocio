@@ -4,7 +4,7 @@ import { estaActivo, restaurarCliente } from '../logica/cobros.js';
 import { conectar, desconectar, conectado, config, sincronizar, haceCuanto, REPO } from '../sync.js';
 import { $, esc, abrirHoja, cerrarHoja, aviso } from './comun.js';
 
-export const VERSION_APP = 'v2.0';
+export const VERSION_APP = 'v2.1';
 
 export function hojaAjustes(alSincronizar) {
   const c = config();
