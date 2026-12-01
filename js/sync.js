@@ -1,5 +1,5 @@
 // Sincronización con Claude: el repo privado mi-negocio-datos es el buzón (API de contenidos, token fino).
-//   inicial/arranque-v2.json (una sola vez), tandas/*.json, cambios/*.json y aprendizajes/*.json -> los escribe Claude
+//   inicial/arranque-v2.json (una sola vez), tandas/*.json, cambios/*.json, aprendizajes/*.json y migraciones/*.json -> los escribe Claude
 //   estado/estado.json y estado/respaldo.json -> los escribe la app
 // Cada archivo se aplica una sola vez por versión (sha).
 import { s, guardar, alCambiar } from './datos.js';
@@ -72,6 +72,14 @@ export function aplicarTexto(carpeta, texto, archivo = '') {
     if (!prep.tanda) return '';
     return `Llegaron ${plural(n, 'negocio nuevo', 'negocios nuevos')} (${prep.tanda.nombre})${prep.repetidos.length ? `, ${prep.repetidos.length} ya los tenías` : ''}`;
   }
+  if (carpeta === 'migraciones') {
+    // Datos de una sola vez (por ejemplo migracion51): se guarda la marca y nunca se repiten.
+    const err = validarCambios(obj); if (err) throw new Error(err);
+    if (!obj.marca || s.meta[obj.marca]) return '';
+    const r = aplicarCambios(s, obj, hoy, s.meta.tasa);
+    s.meta[obj.marca] = hoy;
+    return r.avisos.length ? `Datos al día: ${r.avisos.slice(0, 3).join(' · ')}${r.avisos.length > 3 ? ' y más' : ''}` : (r.errores[0] || '');
+  }
   if (carpeta === 'cambios') {
     const err = validarCambios(obj); if (err) throw new Error(err);
     const r = aplicarCambios(s, obj, hoy, s.meta.tasa);
@@ -95,7 +103,7 @@ async function recibir() {
   const c = config(), mensajes = [];
   c.aplicados ||= {};
   await revisarRespaldo(c, mensajes);
-  for (const carpeta of ['inicial', 'tandas', 'cambios', 'aprendizajes']) {
+  for (const carpeta of ['inicial', 'tandas', 'cambios', 'aprendizajes', 'migraciones']) {
     for (const f of await listar(carpeta)) {
       if (carpeta === 'inicial' && f.name !== 'arranque-v2.json') continue;      // datos-v3.json es de la v1
       if (c.aplicados[f.path] === f.sha) continue;
