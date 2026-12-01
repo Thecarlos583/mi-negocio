@@ -2,6 +2,7 @@
 import { s, cargar, guardar, alCambiar } from './datos.js';
 import { hoyISO } from './util.js';
 import { mantener } from './logica/prospectos.js';
+import { migrarClientes } from './logica/cobros.js';
 import { iniciarSync } from './sync.js';
 import { actualizarTasa } from './tasa.js';
 import { $, $$, animarEntrada, aviso, cerrarHoja } from './ui/comun.js';
@@ -125,7 +126,9 @@ async function arrancar() {
   const t0 = performance.now();
   registrarSW();
   try { await cargar(); } catch { aviso('No pude abrir los datos del teléfono'); }
-  if (mantener(s, hoyISO())) await guardar({ avisar: false });
+  // Clientes de antes: sus datos pasan a ser su primer servicio (una sola vez, sin perder pagos).
+  const migrados = migrarClientes(s.clientes);
+  if (mantener(s, hoyISO()) || migrados) await guardar({ avisar: false });
   alCambiar(repintar);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) alVolver(); });
   const espera = Math.max(0, 600 - (performance.now() - t0));   // que la pantalla de carga no parpadee

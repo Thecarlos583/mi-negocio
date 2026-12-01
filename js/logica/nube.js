@@ -1,6 +1,6 @@
 // Lo que la app le deja a Claude en el repo privado y el arranque de la v2. Funciones puras.
 import { todosLosTelefonos, tandaDeHoy, seguimientosDeHoy, respondieron, recorrido } from './prospectos.js';
-import { proximosCobros, ingresoFijo, porCobrar, cobradoEnMes, debe } from './cobros.js';
+import * as C from './cobros.js';
 import { metaActiva } from './metas.js';
 
 export function validarArranque(obj) {
@@ -13,6 +13,7 @@ export function aplicarArranque(s, obj) {
   s.prospectos = obj.prospectos || [];
   s.historial = obj.historial;
   s.clientes = obj.clientes;
+  C.migrarClientes(s.clientes);
   s.tandas = obj.tandas || [];
   if (obj.tasa?.usd && !s.meta.tasa) s.meta.tasa = obj.tasa;
   if (obj.aprendizajes) s.meta.aprendizajes = obj.aprendizajes;
@@ -34,12 +35,20 @@ export function construirEstado(s, hoy, ahora) {
     respondieron: respondieron(s).map(p => p.negocio),
     tandas: s.tandas.slice(-6).map(t => ({ nombre: t.nombre, fecha: t.fecha, total: t.total })),
     meta: { objetivo: m.objetivo, ingresoFijo: m.ingreso, falta: m.falta },
-    clientes: s.clientes.map(c => ({
-      negocio: c.negocio, contacto: c.contacto, servicio: c.servicio, mensual: c.mensual, diaCobro: c.diaCobro, publicada: c.publicada,
-      debe: debe(c, hoy), pagado: (c.pagos || []).reduce((t, p) => t + (+p.monto || 0), 0),
-    })),
-    proximosCobros: proximosCobros(s.clientes, hoy).map(x => ({ cliente: x.c.negocio, concepto: x.concepto, monto: x.monto, fecha: x.fecha })),
-    numeros: { ingresoFijo: ingresoFijo(s.clientes), porCobrar: porCobrar(s.clientes, hoy), cobradoMes: cobradoEnMes(s.clientes, hoy.slice(0, 7)) },
+    // Clientes activos, con los mismos campos de antes (sumados de sus servicios) y la lista de servicios.
+    clientes: s.clientes.filter(C.estaActivo).map(c => {
+      const l = C.vistas(c), activo = l.find(x => x.estado === 'Activo');
+      return {
+        negocio: c.negocio, contacto: c.contacto, servicio: l.map(x => x.servicio).join(', '), mensual: C.mensualCliente(c),
+        diaCobro: activo?.diaCobro || null, publicada: (activo || l[0])?.publicada || null,
+        debe: C.debeCliente(c, hoy), pagado: C.pagadoCliente(c), porActivar: C.porActivarCliente(c),
+        servicios: l.map(x => ({ servicio: x.servicio, estado: x.estado, instalacion: x.instalacion, mensual: x.mensual, diaCobro: x.diaCobro,
+          publicada: x.publicada, pagado: C.pagadoServicio(x), debe: C.debe(x, hoy), nota: x.nota || '' })),
+      };
+    }),
+    archivados: s.clientes.filter(c => !C.estaActivo(c)).map(c => ({ negocio: c.negocio, contacto: c.contacto, retirado: c.retirado || null })),
+    proximosCobros: C.proximosCobros(s.clientes, hoy).map(x => ({ cliente: x.c.negocio, servicio: x.x.servicio, concepto: x.concepto, monto: C.montoCobro(x, hoy), fecha: x.fecha })),
+    numeros: { ingresoFijo: C.ingresoFijo(s.clientes), porActivar: C.porActivar(s.clientes), porCobrar: C.porCobrar(s.clientes, hoy), cobradoMes: C.cobradoEnMes(s.clientes, hoy.slice(0, 7)) },
   };
 }
 

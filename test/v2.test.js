@@ -114,8 +114,8 @@ test('cobros: una cobra el 14, la otra al aprobar y luego 30 días después de p
   assert.equal(C.debe(chalet, '2026-11-20'), 0);
   assert.equal(C.saldoInstalacion(posada), 12.5);
   assert.equal(C.proximaMensualidad(posada), null);
-  const l = C.proximosCobros([chalet, posada], '2026-10-29');
-  assert.equal(l[0].c.negocio, 'Posada de Ejemplo');
+  const dos = structuredClone(CLIENTES_V2); C.migrarClientes(dos);
+  assert.equal(C.proximosCobros(dos, '2026-10-29')[0].c.negocio, 'Posada de Ejemplo');
   C.marcarPublicada(posada, '2026-11-10');
   assert.equal(posada.inicioCobro, '2026-12-10');
   assert.equal(posada.diaCobro, 10);
@@ -125,6 +125,10 @@ test('cobros: una cobra el 14, la otra al aprobar y luego 30 días después de p
 
 test('números de octubre: fijo $30, cobrado $37,50, por cobrar $12,50; meta y mensaje', () => {
   const cl = structuredClone(CLIENTES_V2);
+  C.migrarClientes(cl);
+  assert.equal(C.ingresoFijo(cl), 15, 'la posada sin publicar queda en proceso: no suma');
+  assert.equal(C.porActivar(cl), 15);
+  C.serviciosDe(cl[1])[0].estado = 'Activo';
   assert.equal(C.ingresoFijo(cl), 30);
   assert.equal(C.cobradoEnMes(cl, '2026-10'), 37.5);
   assert.equal(C.porCobrar(cl, '2026-10-29'), 12.5);
@@ -157,7 +161,7 @@ test('cambios desde el chat: pago, etapa, revivir del historial y cerrar tanda',
     { op: 'cerrar_tanda', tanda: 'Tanda 2026-11-02' },
     { op: 'nada' },
   ] }, '2026-11-03', { usd: 300 });
-  assert.equal(C.saldoInstalacion(s.clientes[1]), 0);
+  assert.equal(C.debeCliente(s.clientes[1], '2026-11-03'), 0);
   assert.equal(r.errores.length, 1);
   assert.deepEqual(s.prospectos.map(p => p.negocio).sort(), ['Negocio 0', 'Viejo']);
   assert.equal(s.historial.some(h => h.telefono === '584149999999'), false);
@@ -196,4 +200,103 @@ test('cambios desde el chat: marcar escrito con fecha pasada sin contar respuest
   assert.equal(p.etapa, 'Escrito');
   assert.equal(p.respondio, undefined);
   assert.equal(r.errores.length, 0);
+});
+
+// ---------- Prompt 51: servicios por cliente, archivar y ops nuevas (datos de ejemplo) ----------
+const LEGADO = [
+  { id: 'g', negocio: 'Posada Ejemplo Uno', contacto: 'Sr. Uno', telefono: '584120000011', servicio: 'Página web', instalacion: 60, mensual: 20, diaCobro: 26,
+    publicada: '2026-11-26', inicioCobro: '2026-12-26', baseMensualidades: 0, alta: '2026-11-03', estado: 'Activo',
+    pagos: [{ id: 'g1', fecha: '2026-11-02', monto: 30, concepto: 'Instalación' }, { id: 'g2', fecha: '2026-11-26', monto: 30, concepto: 'Instalación' }] },
+  { id: 'q', negocio: 'Quinta Ejemplo', contacto: 'Sr. Dos', telefono: '584120000012', servicio: 'Página web', instalacion: 60, mensual: 20, diaCobro: null,
+    publicada: null, inicioCobro: null, baseMensualidades: 0, alta: '2026-11-11', estado: 'Activo', pagos: [{ id: 'q1', fecha: '2026-11-11', monto: 30, concepto: 'Instalación' }] },
+  { id: 'r', negocio: 'Chalet Ejemplo', contacto: 'Sr. Tres', telefono: '584120000013', servicio: 'Página web', instalacion: 25, mensual: 15, diaCobro: 14,
+    publicada: '2026-10-14', inicioCobro: '2026-11-14', baseMensualidades: 0, alta: '2026-10-09', estado: 'Activo',
+    pagos: [{ id: 'r1', fecha: '2026-10-09', monto: 25, concepto: 'Instalación' }, { id: 'r2', fecha: '2026-12-01', monto: 15, concepto: 'Mensualidad' }] },
+];
+
+test('migración a servicios: un servicio con los datos de hoy, sin perder pagos ni deudas', () => {
+  const antes = structuredClone(LEGADO), cl = structuredClone(LEGADO), hoy = '2026-12-01';
+  const deudas = antes.map(c => C.debe(c, hoy));
+  assert.equal(C.migrarClientes(cl), 3);
+  assert.equal(C.migrarClientes(cl), 0, 'no se repite');
+  cl.forEach((c, i) => {
+    assert.equal(c.servicios.length, 1);
+    assert.equal(c.pagos.length, antes[i].pagos.length);
+    assert.ok(c.pagos.every(p => p.servicio === c.servicios[0].id));
+    assert.equal(C.debeCliente(c, hoy), deudas[i]);
+    assert.equal(c.servicio, undefined, 'los campos sueltos de antes ya no están');
+  });
+  assert.deepEqual(cl.map(c => c.servicios[0].estado), ['Activo', 'En proceso', 'Activo']);
+  assert.equal(C.debeCliente(cl[1], hoy), 30, 'la quinta sigue debiendo $30');
+  assert.equal(C.proximaMensualidad(C.vistas(cl[0])[0]), '2026-12-26');
+});
+
+test('ingreso fijo: solo servicios activos de clientes no archivados ($20 + $20 = $40)', () => {
+  const s = vacio(); s.clientes = structuredClone(LEGADO); C.migrarClientes(s.clientes);
+  const r = aplicarCambios(s, { cambios: [
+    { op: 'cliente_quitar', cliente: 'Chalet Ejemplo' },
+    { op: 'cliente_nuevo', negocio: 'Tienda Ejemplo', contactoNombre: 'Sra. Cuatro', servicios: [{ servicio: 'Página web', instalacion: 250, mensual: 20, diaCobro: 27, estado: 'Activo' }] },
+  ] }, '2026-12-01', null);
+  assert.deepEqual(r.errores, []);
+  assert.equal(C.ingresoFijo(s.clientes), 40);
+  assert.equal(C.porActivar(s.clientes), 20, 'la quinta en proceso se ve como por activar');
+  assert.equal(M.metaActiva(s.clientes).ingreso, 40);
+  assert.ok(!C.proximosCobros(s.clientes, '2026-12-01').some(x => x.c.negocio === 'Chalet Ejemplo'), 'archivado no sale en cobros');
+  assert.equal(C.cobradoEnMes(s.clientes, '2026-12'), 15, 'sus pagos se guardan');
+  const e = construirEstado(s, '2026-12-01', 'x');
+  assert.equal(e.clientes.length, 3);
+  assert.deepEqual(e.archivados.map(a => a.negocio), ['Chalet Ejemplo']);
+  assert.ok(e.telefonos.includes('584120000013'), 'el teléfono archivado no se repite en tandas');
+  assert.equal(e.numeros.ingresoFijo, 40);
+  assert.ok(Array.isArray(e.clientes[0].servicios));
+  C.restaurarCliente(s.clientes.find(c => c.negocio === 'Chalet Ejemplo'));
+  assert.equal(C.ingresoFijo(s.clientes), 55);
+});
+
+test('cliente con varios servicios: estados, pago a un servicio, General y ops del chat', () => {
+  const s = vacio(), hoy = '2026-12-01';
+  const r = aplicarCambios(s, { cambios: [
+    { op: 'cliente_nuevo', negocio: 'Agencia Ejemplo', contactoNombre: 'Sra. Cinco', servicio: 'Página web', instalacion: 60, mensual: 20, estadoServicio: 'En proceso' },
+    { op: 'servicio_nuevo', cliente: 'Agencia Ejemplo', servicio: 'Novedades', instalacion: 25, mensual: 5, estado: 'Propuesto' },
+    { op: 'servicio_nuevo', cliente: 'Agencia Ejemplo', servicio: 'Panel administrativo', instalacion: 150, mensual: 15, estado: 'Propuesto', nota: 'Cotizaciones y vouchers' },
+    { op: 'pago', cliente: 'Agencia Ejemplo', servicio: 'Página web', fecha: hoy, monto: 30, concepto: 'Instalación (50%)', metodo: 'Por confirmar' },
+    { op: 'servicio_nuevo', cliente: 'Agencia Ejemplo', servicio: 'Novedades', instalacion: 25, mensual: 5, estado: 'Propuesto' },
+    { op: 'cliente_nuevo', negocio: 'Agencia Ejemplo', servicio: 'Página web' },
+  ] }, hoy, null);
+  assert.equal(r.errores.length, 2, 'servicio y cliente repetidos no se duplican');
+  const c = s.clientes[0], [web, nov] = C.vistas(c);
+  assert.equal(c.servicios.length, 3);
+  assert.equal(c.pagos[0].servicio, web.id);
+  assert.equal(c.pagos[0].concepto, 'Instalación');
+  assert.equal(c.pagos[0].etiqueta, 'Instalación (50%)');
+  assert.equal(c.pagos[0].metodo, 'Por confirmar');
+  assert.equal(C.debeCliente(c, hoy), 30, 'solo debe el resto de la página; lo propuesto no se debe');
+  assert.equal(C.mensualCliente(c), 0);
+  assert.equal(C.porActivarCliente(c), 40);
+  assert.equal(C.proximosCobros(s.clientes, hoy).length, 1);
+  assert.equal(C.debe(nov, hoy), 0);
+  // pago sin servicio: va al que tiene esa deuda
+  aplicarCambios(s, { cambios: [{ op: 'pago', cliente: 'Sra. Cinco', monto: 30, concepto: 'Instalación', metodo: 'Zelle' }] }, hoy, null);
+  assert.equal(c.pagos[1].servicio, web.id);
+  assert.equal(C.debeCliente(c, hoy), 0);
+  // publicar la página: queda activa y la mensualidad arranca
+  aplicarCambios(s, { cambios: [{ op: 'publicada', cliente: 'Agencia Ejemplo', servicio: 'Página web', fecha: '2026-12-10' }, { op: 'servicio_estado', cliente: 'Agencia Ejemplo', servicio: 'Novedades', estado: 'Activo' }] }, hoy, null);
+  assert.equal(c.servicios[0].estado, 'Activo');
+  assert.equal(C.mensualCliente(c), 25);
+  assert.equal(C.ingresoFijo(s.clientes), 25);
+  // pago General: rebaja lo que debe el cliente
+  c.pagos.push({ id: 'x', fecha: hoy, monto: 10, concepto: 'Mensualidad' });
+  c.servicios[1].publicada = '2026-11-01'; c.servicios[1].inicioCobro = '2026-12-01'; c.servicios[1].diaCobro = 1;
+  assert.equal(C.debeCliente(c, hoy), 25 + 5 - 10, 'novedades debe $25 de instalación y $5 de diciembre, menos $10 general');
+});
+
+test('un teléfono existe una sola vez: dónde está', () => {
+  const s = vacio(); s.clientes = structuredClone(LEGADO); C.migrarClientes(s.clientes);
+  llega(s, tanda('2026-12-01', 2), 'a');
+  s.historial.push({ telefono: '584149999999', fecha: '2026-10-01' });
+  assert.equal(P.dondeEsta(s, '0412 000 0011').donde, 'cliente');
+  assert.equal(P.dondeEsta(s, '0412 000 0011', 'g'), null, 'el propio cliente no cuenta');
+  assert.equal(P.dondeEsta(s, '584121000000').donde, 'prospecto');
+  assert.equal(P.dondeEsta(s, '04149999999').donde, 'historial');
+  assert.equal(P.dondeEsta(s, ''), null);
 });

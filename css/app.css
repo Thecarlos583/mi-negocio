@@ -156,6 +156,13 @@ h1 { font-size: 27px; font-weight: 700; letter-spacing: -.6px; margin: 22px 4px 
 [data-estado], [data-cliente] { cursor: pointer; }
 .nota-caja { margin-top: 10px; padding: 12px; border-radius: 16px; background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .7); }
 .plegable summary { padding: 6px 0; }
+.servs { margin-top: 10px; display: grid; gap: 6px; }
+.serv-linea { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.serv-linea .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.serv { margin-top: 10px; padding: 14px; border-radius: 18px; background: rgba(255, 255, 255, .45); border: 1px solid rgba(255, 255, 255, .7); }
+.serv .bar { margin: 10px 0 8px; }
+.resumen { margin: 12px 0 4px; }
+.resumen .amt { text-align: left; }
 
 /* ---------- Metas ---------- */
 .steps { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }

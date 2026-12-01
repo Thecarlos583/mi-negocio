@@ -2,7 +2,7 @@
 import { s } from '../datos.js';
 import { fechaCompleta, hoyISO, MESES_LARGOS } from '../util.js';
 import { metaActiva, MENSUAL_REFERENCIA } from '../logica/metas.js';
-import { proximosCobros, cobradoEnMes, porCobrar, todosLosPagos, usdTxt } from '../logica/cobros.js';
+import { proximosCobros, cobradoEnMes, porCobrar, porActivar, todosLosPagos, usdTxt } from '../logica/cobros.js';
 import { avanceDeHoy } from '../logica/prospectos.js';
 import { saludoDelDia, plural } from './comun.js';
 import { filaCobro } from './clientes.js';
@@ -17,7 +17,7 @@ export function pintarInicio(el) {
   const pagosMes = todosLosPagos(s.clientes).filter(p => (p.fecha || '').startsWith(mes)).length;
   const cobros = proximosCobros(s.clientes, hoy), debe = porCobrar(s.clientes, hoy);
   const pendientes = cobros.filter(x => !x.fecha || x.fecha <= hoy).length;
-  const a = avanceDeHoy(s, hoy);
+  const a = avanceDeHoy(s, hoy), activar = porActivar(s.clientes);
 
   el.innerHTML = `
     <h1>${saludoDelDia()}, Carlos</h1>
@@ -30,6 +30,7 @@ export function pintarInicio(el) {
       <div class="big">${n(m.ingreso)} <small>/ ${usdTxt(m.objetivo)}</small></div>
       <div class="bar"><b data-w="${m.pct}"></b></div>
       <div class="small">${m.completa ? '¡Llegaste a la meta más grande!' : `Te faltan ${usdTxt(m.falta)} al mes · unos ${plural(m.clientesFaltan, 'cliente', 'clientes')} de ${usdTxt(MENSUAL_REFERENCIA)}`}</div>
+      ${activar ? `<div class="small">Por activar: ${usdTxt(activar)} al mes en servicios propuestos o en proceso</div>` : ''}
     </div>
     <div class="row">
       <div class="card glass"><div class="lbl">Cobrado en ${MESES_LARGOS[+mes.slice(5) - 1]}</div><div class="big">${n(cobradoEnMes(s.clientes, mes))}</div>

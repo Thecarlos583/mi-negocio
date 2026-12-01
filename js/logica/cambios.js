@@ -1,7 +1,7 @@
 // Cambios que deja Claude en cambios/*.json (formato del LEEME del repo privado). Funciones puras sobre el estado.
 import { normalizarTelefono, normalizarNombre } from '../telefono.js';
-import { cambiarEtapa, RESPONDIERON, SERVICIO_DE_LINEA } from './prospectos.js';
-import { marcarPublicada, fijarProximoCobro, usdTxt } from './cobros.js';
+import { cambiarEtapa, RESPONDIERON, SERVICIO_DE_LINEA, dondeEsta } from './prospectos.js';
+import * as C from './cobros.js';
 import { uid } from '../util.js';
 
 export function validarCambios(obj) {
@@ -18,20 +18,35 @@ export const buscarCliente = (s, nombre) => {
   return n ? s.clientes.find(c => [c.negocio, c.contacto].some(v => normalizarNombre(v) === n)) || s.clientes.find(c => normalizarNombre(c.negocio).includes(n)) : null;
 };
 
+// «Instalación (50%)» se guarda como Instalación y conserva su texto para mostrarlo.
 const MAPA_CONCEPTO = c => (/instalaci/i.test(c || '') ? 'Instalación' : 'Mensualidad');
+export function nuevoPago(d, tasa) {
+  const concepto = MAPA_CONCEPTO(d.concepto), p = { id: uid(), fecha: d.fecha, monto: +d.monto || 0, concepto, metodo: d.metodo || '', tasa: +d.tasa || tasa?.usd || null };
+  if (d.servicio) p.servicio = d.servicio;
+  if (d.concepto && d.concepto !== concepto) p.etiqueta = String(d.concepto);
+  return p;
+}
 
+// datos: negocio, contacto, telefono, zona, linea, alta y los servicios (lista) o los campos de uno solo (servicio, instalacion, mensual, diaCobro, estado).
 export function nuevoCliente(datos) {
+  const lista = Array.isArray(datos.servicios) ? datos.servicios
+    : [{ nombre: datos.servicio || SERVICIO_DE_LINEA[datos.linea] || 'Página web', instalacion: datos.instalacion, mensual: datos.mensual, diaCobro: datos.diaCobro, estado: datos.estadoServicio || 'En proceso', nota: datos.nota }];
   return {
     id: 'c' + uid(), negocio: datos.negocio || '', contacto: datos.contacto || datos.contactoNombre || '', telefono: normalizarTelefono(datos.telefono),
-    zona: datos.zona || '', servicio: datos.servicio || SERVICIO_DE_LINEA[datos.linea] || 'Página web', linea: datos.linea || '',
-    instalacion: +datos.instalacion || 0, mensual: +datos.mensual || 0, diaCobro: +datos.diaCobro || null,
-    publicada: null, inicioCobro: null, baseMensualidades: 0, alta: datos.alta || '', estado: datos.estado || 'Activo', pagos: [], url: datos.url || '',
+    zona: datos.zona || '', linea: datos.linea || '', alta: datos.alta || '', estado: 'Activo', pagos: [], url: datos.url || '',
+    servicios: lista.map(v => C.nuevoServicio({ ...v, nombre: v.nombre || v.servicio, hoy: datos.alta })),
   };
 }
 
-// Aplica la lista y devuelve avisos cortos y errores.
+// Servicio de un cambio: el que nombra; si no nombra ninguno, el que tiene esa deuda (o el único).
+const servicioDe = (c, x, concepto, hoy) => (x.servicio ? C.buscarServicio(c, x.servicio) : C.servicioPorDefecto(c, concepto, hoy));
+// Para publicada y fecha_cobro sin servicio: el primero que cobra mensualidad (o la página).
+const servicioQueCobra = (c, x) => (x.servicio ? C.buscarServicio(c, x.servicio)
+  : C.serviciosDe(c).find(v => v.estado !== 'Propuesto' && !v.publicada) || C.serviciosDe(c).find(v => v.mensual > 0) || C.serviciosDe(c)[0]);
+
 export function aplicarCambios(s, obj, hoy, tasa) {
   const avisos = [], errores = [];
+  C.migrarClientes(s.clientes);
   for (const x of obj.cambios) {
     try {
       if (x.op === 'etapa') {
@@ -48,32 +63,58 @@ export function aplicarCambios(s, obj, hoy, tasa) {
         if (!p) { errores.push(`No encontré a ${x.negocio || x.telefono}`); continue; }
         if (x.nota) p.nota = x.nota;
         if (x.contactoNombre) p.contacto = x.contactoNombre;
-        const etapa = x.etapa === 'Llamada agendada' ? 'Llamada agendada' : x.etapa;
-        cambiarEtapa(s, p, etapa, { paso: x.proximoPaso || '', fecha: x.proximaFecha || '' }, hoy);
+        cambiarEtapa(s, p, x.etapa, { paso: x.proximoPaso || '', fecha: x.proximaFecha || '' }, hoy);
         avisos.push(`${p.negocio}: ${x.etapa}`);
       } else if (x.op === 'pago') {
         const c = buscarCliente(s, x.cliente);
         if (!c) { errores.push(`No encontré al cliente ${x.cliente}`); continue; }
-        c.pagos.push({ id: uid(), fecha: x.fecha || hoy, monto: +x.monto || 0, concepto: MAPA_CONCEPTO(x.concepto), metodo: x.metodo || '', tasa: +x.tasa || tasa?.usd || null });
-        avisos.push(`${c.contacto || c.negocio} pagó ${usdTxt(+x.monto || 0)}`);
+        const concepto = MAPA_CONCEPTO(x.concepto), sv = servicioDe(c, x, concepto, hoy);
+        if (x.servicio && !sv) errores.push(`${c.negocio} no tiene el servicio ${x.servicio}: el pago quedó en General`);
+        c.pagos.push(nuevoPago({ ...x, fecha: x.fecha || hoy, servicio: sv?.id }, tasa));
+        avisos.push(`${c.contacto || c.negocio} pagó ${C.usdTxt(+x.monto || 0)}`);
       } else if (x.op === 'cliente_nuevo') {
         const t = normalizarTelefono(x.telefono);
-        if (t && s.clientes.some(c => c.telefono === t)) { errores.push(`${x.negocio} ya es cliente`); continue; }
+        const ya = t ? dondeEsta(s, t) : null;
+        if (ya?.donde === 'cliente' || (!t && buscarClienteExacto(s, x.negocio))) { errores.push(`${x.negocio} ya es cliente`); continue; }
         const c = nuevoCliente({ ...x, alta: x.alta || hoy });
         s.clientes.push(c);
         const p = buscarProspecto(s, x);
         if (p) cambiarEtapa(s, p, 'Cliente', {}, hoy);
         else if (t && !s.historial.some(h => h.telefono === t)) s.historial.push({ telefono: t, fecha: hoy });
         avisos.push(`${c.negocio} es cliente`);
-      } else if (x.op === 'fecha_cobro') {
-        const c = buscarCliente(s, x.cliente);
-        if (!c || !x.fechaProximoCobro) { errores.push(`No encontré al cliente ${x.cliente}`); continue; }
-        fijarProximoCobro(c, x.fechaProximoCobro);
-        avisos.push(`${c.negocio}: próximo cobro ${x.fechaProximoCobro.split('-').reverse().join('/')}`);
-      } else if (x.op === 'publicada') {
+      } else if (x.op === 'cliente_quitar') {
         const c = buscarCliente(s, x.cliente);
         if (!c) { errores.push(`No encontré al cliente ${x.cliente}`); continue; }
-        marcarPublicada(c, x.fecha || hoy);
+        if (C.estaActivo(c)) C.archivarCliente(c, x.fecha || hoy);
+        avisos.push(`${c.negocio} quedó archivado`);
+      } else if (x.op === 'cliente_datos') {
+        const c = buscarCliente(s, x.cliente);
+        if (!c) { errores.push(`No encontré al cliente ${x.cliente}`); continue; }
+        const t = normalizarTelefono(x.telefono);
+        if (t && dondeEsta(s, t, c.id)?.donde === 'cliente') { errores.push(`Ese teléfono ya es de otro cliente`); continue; }
+        if (t) c.telefono = t;
+        for (const k of ['negocio', 'contacto', 'zona', 'url']) if (x[k]) c[k] = String(x[k]);
+        avisos.push(`${c.negocio}: datos al día`);
+      } else if (x.op === 'servicio_nuevo') {
+        const c = buscarCliente(s, x.cliente);
+        if (!c) { errores.push(`No encontré al cliente ${x.cliente}`); continue; }
+        if (C.serviciosDe(c).some(v => normalizarNombre(v.nombre) === normalizarNombre(x.servicio))) { errores.push(`${c.negocio} ya tiene ${x.servicio}`); continue; }
+        c.servicios.push(C.nuevoServicio({ ...x, nombre: x.servicio, hoy }));
+        avisos.push(`${c.negocio}: ${x.servicio} nuevo`);
+      } else if (x.op === 'servicio_estado') {
+        const c = buscarCliente(s, x.cliente), sv = c && C.buscarServicio(c, x.servicio);
+        if (!sv || !C.ESTADOS.includes(x.estado)) { errores.push(`No encontré ${x.servicio} de ${x.cliente}`); continue; }
+        cambiarEstadoServicio(sv, x.estado, x.fecha || hoy);
+        avisos.push(`${c.negocio}: ${sv.nombre} ${x.estado.toLowerCase()}`);
+      } else if (x.op === 'fecha_cobro') {
+        const c = buscarCliente(s, x.cliente), sv = c && servicioQueCobra(c, x);
+        if (!sv || !x.fechaProximoCobro) { errores.push(`No encontré al cliente ${x.cliente}`); continue; }
+        C.fijarProximoCobro(sv, x.fechaProximoCobro, C.pagosServicio(c, sv));
+        avisos.push(`${c.negocio}: próximo cobro ${x.fechaProximoCobro.split('-').reverse().join('/')}`);
+      } else if (x.op === 'publicada') {
+        const c = buscarCliente(s, x.cliente), sv = c && servicioQueCobra(c, x);
+        if (!sv) { errores.push(`No encontré al cliente ${x.cliente}`); continue; }
+        publicarServicio(c, sv, x.fecha || hoy);
         avisos.push(`${c.negocio} quedó publicada`);
       } else if (x.op === 'mensaje') {
         // Cambia el mensaje listo de un prospecto que todavía no se ha escrito.
@@ -97,4 +138,18 @@ export function aplicarCambios(s, obj, hoy, tasa) {
     } catch (e) { errores.push(e.message); }
   }
   return { avisos, errores };
+}
+
+const buscarClienteExacto = (s, negocio) => { const n = normalizarNombre(negocio); return n && s.clientes.find(c => normalizarNombre(c.negocio) === n); };
+
+// Activo desde hoy si no lo estaba; los demás estados no tocan las fechas de cobro.
+export function cambiarEstadoServicio(sv, estado, hoy) {
+  if (estado === 'Activo' && sv.estado !== 'Activo' && !sv.desde) sv.desde = hoy;
+  sv.estado = estado;
+}
+
+// Publicar (o entregar) un servicio: arranca la mensualidad 30 días después y queda activo.
+export function publicarServicio(c, sv, fecha) {
+  C.marcarPublicada(sv, fecha, C.pagosServicio(c, sv));
+  if (C.POR_ACTIVAR.includes(sv.estado)) { sv.estado = 'Activo'; sv.desde = fecha; }
 }

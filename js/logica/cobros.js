@@ -1,11 +1,16 @@
-// Clientes y cobros. Funciones puras. Las fechas van como AAAA-MM-DD.
-import { sumarDias, difDias, aFecha, iso, MESES_LARGOS } from '../util.js';
+// Clientes, servicios y cobros. Funciones puras. Las fechas van como AAAA-MM-DD.
+// Un cliente tiene varios servicios (c.servicios). Cada pago va a un servicio (p.servicio = id) o a «General» (sin servicio).
+// Las funciones de cobro trabajan sobre una «vista» de un servicio: { instalacion, mensual, diaCobro, inicioCobro, ..., pagos }.
+import { sumarDias, difDias, aFecha, iso, MESES_LARGOS, uid } from '../util.js';
+import { normalizarNombre } from '../telefono.js';
 
-export const SERVICIOS = ['Página web', 'Sistema de control', 'Panel del dueño', 'Asistente de WhatsApp'];
-export const FORMAS_PAGO = ['Pago móvil', 'Zelle', 'Efectivo $', 'Efectivo Bs'];
+export const SERVICIOS = ['Página web', 'Sistema de control', 'Panel del dueño', 'Asistente de WhatsApp', 'Sistema de membresía', 'Novedades', 'Panel administrativo', 'Suscripción por correo'];
+export const ESTADOS = ['Propuesto', 'En proceso', 'Activo', 'Pausado'];
+export const POR_ACTIVAR = ['Propuesto', 'En proceso'];
+export const FORMAS_PAGO = ['Pago móvil', 'Zelle', 'Efectivo $', 'Efectivo Bs', 'USDT', 'Binance/OKX', 'Por confirmar'];
 export const DIAS_PRIMER_COBRO = 30;    // la mensualidad empieza 30 días después de publicada o entregada
-export const esPagina = c => c.servicio === 'Página web';
-export const palabraEntrega = c => (esPagina(c) ? 'Publicada' : 'Entregado');
+export const esPagina = x => x.servicio === 'Página web' || x.nombre === 'Página web';
+export const palabraEntrega = x => (esPagina(x) ? 'Publicada' : 'Entregado');
 const QUE = { 'Página web': 'su página', 'Sistema de control': 'su sistema', 'Panel del dueño': 'su panel', 'Asistente de WhatsApp': 'su asistente' };
 
 // Quitar un cliente lo archiva: sale de la lista, de los totales y de los cobros; sus pagos se guardan.
@@ -15,9 +20,48 @@ export function restaurarCliente(c) { c.estado = 'Activo'; c.retirado = null; }
 
 const r2 = n => Math.round(n * 100) / 100;
 const suma = l => r2(l.reduce((t, x) => t + (+x.monto || 0), 0));
-export const pagosDe = (c, concepto) => (c.pagos || []).filter(p => p.concepto === concepto);
-export const pagadoInstalacion = c => suma(pagosDe(c, 'Instalación'));
-export const saldoInstalacion = c => r2(Math.max(0, (+c.instalacion || 0) - pagadoInstalacion(c)));
+
+// ---------- Servicios ----------
+export function nuevoServicio(d = {}) {
+  const estado = ESTADOS.includes(d.estado) ? d.estado : 'En proceso';
+  return {
+    id: 's' + uid(), nombre: String(d.nombre || d.servicio || 'Página web').trim(), estado,
+    instalacion: +d.instalacion || 0, mensual: +d.mensual || 0, diaCobro: +d.diaCobro || null,
+    publicada: d.publicada || null, inicioCobro: d.inicioCobro || null, baseMensualidades: +d.baseMensualidades || 0,
+    desde: d.desde || (estado === 'Activo' ? d.publicada || d.hoy || null : null), nota: d.nota || '',
+  };
+}
+export const serviciosDe = c => c.servicios || [];
+export const pagosServicio = (c, sv) => (c.pagos || []).filter(p => p.servicio === sv.id);
+export function pagosGenerales(c) { const ids = new Set(serviciosDe(c).map(v => v.id)); return (c.pagos || []).filter(p => !ids.has(p.servicio)); }
+export const vista = (c, sv) => ({ ...sv, servicio: sv.nombre, pagos: pagosServicio(c, sv), negocio: c.negocio, contacto: c.contacto, telefono: c.telefono, c, sv });
+export const vistas = c => serviciosDe(c).map(sv => vista(c, sv));
+export function buscarServicio(c, nombre) {
+  const n = normalizarNombre(nombre);
+  if (!n) return null;
+  return serviciosDe(c).find(v => v.id === nombre || normalizarNombre(v.nombre) === n) || serviciosDe(c).find(v => normalizarNombre(v.nombre).includes(n)) || null;
+}
+
+// Migración (una sola vez por cliente): los campos sueltos de antes pasan a ser su primer servicio, con todos sus pagos.
+const VIEJOS = ['servicio', 'instalacion', 'mensual', 'diaCobro', 'publicada', 'inicioCobro', 'baseMensualidades'];
+export function migrarServicios(c) {
+  if (Array.isArray(c.servicios)) return false;
+  const sv = nuevoServicio({ nombre: c.servicio || 'Página web', instalacion: c.instalacion, mensual: c.mensual, diaCobro: c.diaCobro, publicada: c.publicada,
+    inicioCobro: c.inicioCobro, baseMensualidades: c.baseMensualidades, estado: c.publicada ? 'Activo' : 'En proceso', desde: c.publicada || null });
+  c.servicios = [sv];
+  (c.pagos ||= []).forEach(p => { if (!p.servicio) p.servicio = sv.id; });
+  VIEJOS.forEach(k => delete c[k]);
+  return true;
+}
+export const migrarClientes = clientes => clientes.reduce((n, c) => n + (migrarServicios(c) ? 1 : 0), 0);
+
+// ---------- Cobro de un servicio (sobre su vista) ----------
+const cobraInstalacion = x => x.estado !== 'Propuesto';
+const cobraMensual = x => !x.estado || x.estado === 'Activo';
+export const pagosDe = (x, concepto) => (x.pagos || []).filter(p => p.concepto === concepto);
+export const pagadoInstalacion = x => suma(pagosDe(x, 'Instalación'));
+export const saldoInstalacion = x => (cobraInstalacion(x) ? r2(Math.max(0, (+x.instalacion || 0) - pagadoInstalacion(x))) : 0);
+export const pagadoServicio = x => suma(x.pagos || []);
 
 // Día del mes con tope en el último día (el 31 en febrero es el 28).
 export function fechaConDia(anio, mes, dia) {
@@ -38,31 +82,49 @@ export function primerCobro(publicada, diaCobro) {
   return f;
 }
 
-export function marcarPublicada(c, fecha) {
-  c.publicada = fecha;
-  c.inicioCobro = primerCobro(fecha, c.diaCobro);
-  if (!c.diaCobro) c.diaCobro = aFecha(c.inicioCobro).getDate();
-  c.baseMensualidades = pagosDe(c, 'Mensualidad').length;
+// sv: el servicio (o una vista); pagos: los pagos de ese servicio.
+export function marcarPublicada(sv, fecha, pagos = sv.pagos) {
+  sv.publicada = fecha;
+  sv.inicioCobro = primerCobro(fecha, sv.diaCobro);
+  if (!sv.diaCobro) sv.diaCobro = aFecha(sv.inicioCobro).getDate();
+  sv.baseMensualidades = pagosDe({ pagos }, 'Mensualidad').length;
 }
 
-// Fija el próximo cobro a mano (desde el chat): esa fecha pasa a ser la siguiente mensualidad.
-export function fijarProximoCobro(c, fecha) {
-  c.inicioCobro = fecha; c.diaCobro = aFecha(fecha).getDate();
-  c.baseMensualidades = pagosDe(c, 'Mensualidad').length;
+// Fija el próximo cobro a mano: esa fecha pasa a ser la siguiente mensualidad.
+export function fijarProximoCobro(sv, fecha, pagos = sv.pagos) {
+  sv.inicioCobro = fecha; sv.diaCobro = aFecha(fecha).getDate();
+  sv.baseMensualidades = pagosDe({ pagos }, 'Mensualidad').length;
 }
 
-export function vencimiento(c, k) { return c.inicioCobro ? sumarMeses(c.inicioCobro, k, c.diaCobro) : null; }
-const pagadas = c => pagosDe(c, 'Mensualidad').length - (c.baseMensualidades || 0);
-export const proximaMensualidad = c => (c.mensual > 0 && c.inicioCobro ? vencimiento(c, Math.max(0, pagadas(c))) : null);
+export function vencimiento(x, k) { return x.inicioCobro ? sumarMeses(x.inicioCobro, k, x.diaCobro) : null; }
+const pagadas = x => pagosDe(x, 'Mensualidad').length - (x.baseMensualidades || 0);
+export const proximaMensualidad = x => (cobraMensual(x) && x.mensual > 0 && x.inicioCobro ? vencimiento(x, Math.max(0, pagadas(x))) : null);
 
-export function mensualidadesVencidas(c, hoy) {
-  if (!(c.mensual > 0) || !c.inicioCobro) return [];
+export function mensualidadesVencidas(x, hoy) {
+  if (!cobraMensual(x) || !(x.mensual > 0) || !x.inicioCobro) return [];
   const l = [];
-  for (let k = Math.max(0, pagadas(c)); l.length < 24; k++) { const f = vencimiento(c, k); if (f > hoy) break; l.push(f); }
+  for (let k = Math.max(0, pagadas(x)); l.length < 24; k++) { const f = vencimiento(x, k); if (f > hoy) break; l.push(f); }
   return l;
 }
 
-export const debe = (c, hoy) => r2(saldoInstalacion(c) + mensualidadesVencidas(c, hoy).length * (+c.mensual || 0));
+// Lo que debe de un servicio (instalación pendiente + mensualidades vencidas).
+export const debe = (x, hoy) => r2(saldoInstalacion(x) + mensualidadesVencidas(x, hoy).length * (+x.mensual || 0));
+
+// ---------- Cliente completo ----------
+export const debeCliente = (c, hoy) => r2(Math.max(0, vistas(c).reduce((t, x) => t + debe(x, hoy), 0) - suma(pagosGenerales(c))));
+export const pagadoCliente = c => suma(c.pagos || []);
+const mensualEn = (c, estados) => r2(serviciosDe(c).filter(v => estados.includes(v.estado)).reduce((t, v) => t + (+v.mensual || 0), 0));
+export const mensualCliente = c => mensualEn(c, ['Activo']);
+export const porActivarCliente = c => mensualEn(c, POR_ACTIVAR);
+
+// El servicio al que va un pago si no se dice: si solo hay uno, ese; si no, el que tiene esa deuda.
+export function servicioPorDefecto(c, concepto, hoy) {
+  const l = vistas(c);
+  if (l.length === 1) return l[0].sv;
+  const x = concepto === 'Instalación' ? l.find(x => saldoInstalacion(x) > 0)
+    : l.filter(x => proximaMensualidad(x)).sort((a, b) => proximaMensualidad(a).localeCompare(proximaMensualidad(b)))[0];
+  return x?.sv || null;
+}
 
 // «en 16 días», «hoy», «vencido hace 3 días».
 export function cuando(fecha, hoy) {
@@ -73,37 +135,49 @@ export function cuando(fecha, hoy) {
   return { texto: `vencido hace ${-d} ${d === -1 ? 'día' : 'días'}`, clase: 'red' };
 }
 
-// Lo que hay que cobrar, de todos los clientes: vencidos, luego los que esperan aprobación, luego por fecha.
+// Lo que hay que cobrar, de todos los clientes activos: vencidos, luego los que esperan aprobación, luego por fecha.
 export function proximosCobros(clientes, hoy) {
   const l = [];
   for (const c of clientes) {
-    if (c.estado === 'Retirado') continue;
-    const saldo = saldoInstalacion(c);
-    if (saldo > 0) l.push({ c, tipo: 'instalacion', monto: saldo, fecha: null,
-      concepto: pagadoInstalacion(c) > 0 ? '2.ª parte de la instalación' : 'Instalación',
-      detalle: c.publicada ? 'pendiente' : `al aprobar ${esPagina(c) ? 'la página' : 'el trabajo'}` });
-    const f = proximaMensualidad(c);
-    if (f) l.push({ c, tipo: 'mensualidad', monto: +c.mensual, fecha: f, concepto: 'Mensualidad', detalle: `se cobra cada ${c.diaCobro}` });
+    if (!estaActivo(c)) continue;
+    const varios = serviciosDe(c).length > 1;
+    for (const x of vistas(c)) {
+      const de = varios ? ` · ${x.servicio}` : '';
+      const saldo = saldoInstalacion(x);
+      if (saldo > 0) l.push({ c, x, sv: x.sv, tipo: 'instalacion', monto: saldo, fecha: null,
+        concepto: (pagadoInstalacion(x) > 0 ? '2.ª parte de la instalación' : 'Instalación') + de,
+        detalle: x.publicada ? 'pendiente' : `al aprobar ${esPagina(x) ? 'la página' : 'el trabajo'}` });
+      const f = proximaMensualidad(x);
+      if (f) l.push({ c, x, sv: x.sv, tipo: 'mensualidad', monto: +x.mensual, fecha: f, concepto: 'Mensualidad' + de, detalle: `se cobra cada ${x.diaCobro}` });
+    }
   }
   const orden = x => (x.fecha && x.fecha <= hoy ? '0' + x.fecha : x.fecha ? '2' + x.fecha : '1');
   return l.sort((a, b) => orden(a).localeCompare(orden(b)));
 }
+// Monto de una fila de cobro: si la mensualidad ya venció, todas las vencidas de ese servicio.
+export const montoCobro = (x, hoy) => (x.tipo === 'mensualidad' && x.fecha && x.fecha <= hoy ? r2(debe(x.x, hoy) - saldoInstalacion(x.x)) : x.monto);
 
-export const porCobrar = (clientes, hoy) => r2(clientes.filter(c => c.estado !== 'Retirado').reduce((t, c) => t + debe(c, hoy), 0));
-export const ingresoFijo = clientes => r2(clientes.filter(c => c.estado !== 'Retirado').reduce((t, c) => t + (+c.mensual || 0), 0));
+const activos = clientes => clientes.filter(estaActivo);
+export const porCobrar = (clientes, hoy) => r2(activos(clientes).reduce((t, c) => t + debeCliente(c, hoy), 0));
+export const ingresoFijo = clientes => r2(activos(clientes).reduce((t, c) => t + mensualCliente(c), 0));
+export const porActivar = clientes => r2(activos(clientes).reduce((t, c) => t + porActivarCliente(c), 0));
 export const todosLosPagos = clientes => clientes.flatMap(c => c.pagos || []);
 export const cobradoEnMes = (clientes, mes) => suma(todosLosPagos(clientes).filter(p => (p.fecha || '').startsWith(mes)));
 export const ganadoTotal = clientes => suma(todosLosPagos(clientes));
 export const altaDe = c => c.alta || (c.pagos || []).map(p => p.fecha).filter(Boolean).sort()[0] || '';
+// Ingreso fijo al cierre de un mes: servicios activos desde antes de esa fecha, de clientes que no se habían ido.
 export function ingresoFijoEnMes(clientes, mes) {
   const fin = sumarDias(sumarMeses(mes + '-01', 1, 1), -1);
-  return r2(clientes.filter(c => altaDe(c) && altaDe(c) <= fin && (!c.retirado || c.retirado > fin)).reduce((t, c) => t + (+c.mensual || 0), 0));
+  return r2(clientes.filter(c => altaDe(c) && altaDe(c) <= fin && (!c.retirado || c.retirado > fin))
+    .reduce((t, c) => t + serviciosDe(c).filter(v => v.estado === 'Activo' && (v.desde || altaDe(c)) <= fin).reduce((u, v) => u + (+v.mensual || 0), 0), 0));
 }
 
 export function chipCliente(c, hoy) {
-  const d = debe(c, hoy);
-  if (d > 0) return { texto: `Debe ${usdTxt(d)}`, clase: mensualidadesVencidas(c, hoy).length ? 'red' : 'amb' };
-  if (!c.inicioCobro && c.mensual > 0) return { texto: esPagina(c) ? 'Sin publicar' : 'Sin entregar', clase: 'gray' };
+  const d = debeCliente(c, hoy), l = serviciosDe(c);
+  if (d > 0) return { texto: `Debe ${usdTxt(d)}`, clase: vistas(c).some(x => mensualidadesVencidas(x, hoy).length) ? 'red' : 'amb' };
+  const sinPublicar = l.find(v => v.estado === 'Activo' && !v.inicioCobro && v.mensual > 0);
+  if (sinPublicar) return { texto: esPagina(sinPublicar) ? 'Sin publicar' : 'Sin entregar', clase: 'gray' };
+  if (!l.some(v => v.estado === 'Activo')) return { texto: ['En proceso', 'Pausado', 'Propuesto'].find(e => l.some(v => v.estado === e)) || 'Sin servicios', clase: 'gray' };
   return { texto: 'Al día', clase: '' };
 }
 
@@ -113,16 +187,16 @@ export const usdTxt = n => '$' + (+n).toLocaleString('es-VE', { minimumFractionD
 export const bsTxt = n => 'Bs ' + (+n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function mensajeCobro(cobro, tasa, hoy, hora) {
-  const { c } = cobro, que = QUE[c.servicio] || 'su servicio';
-  const monto = cobro.tipo === 'mensualidad' && cobro.fecha && cobro.fecha <= hoy ? debe(c, hoy) - saldoInstalacion(c) : cobro.monto;
+  const { c, x } = cobro, que = QUE[x.servicio] || `su ${x.servicio.toLowerCase()}`;
+  const monto = montoCobro(cobro, hoy);
   const motivo = cobro.tipo === 'mensualidad'
     ? `la mensualidad de ${MESES_LARGOS[aFecha(cobro.fecha).getMonth()]} de ${que}`
-    : `la ${cobro.concepto.toLowerCase()} de ${que}`;
+    : `la ${cobro.concepto.split(' · ')[0].toLowerCase()} de ${que}`;
   const enBs = tasa?.usd ? ` (${bsTxt(monto * tasa.usd)} a la tasa ${tasa.fecha === hoy ? 'de hoy' : 'del ' + tasa.fecha.split('-').reverse().slice(0, 2).join('/')})` : '';
   return `${saludo(hora)}, ${c.contacto || c.negocio}. Le escribo por ${motivo}, ${usdTxt(monto)}${enBs}. ¿Le parece si lo coordinamos?`;
 }
 
-// Precios de la escalera (CLAUDE.md), para rellenar el formulario de un cliente nuevo.
+// Precios de la escalera (CLAUDE.md), para rellenar el formulario de un servicio nuevo.
 const ESCALERA = {
   'Página web': [[3, 25, 15], [6, 60, 20], [Infinity, 120, 25]],
   'Sistema de control': [[3, 50, 15], [6, 80, 20], [Infinity, 120, 25]],
@@ -130,7 +204,7 @@ const ESCALERA = {
 };
 export function precioSugerido(servicio, linea, clientes) {
   if (linea === 'Afuera') return { instalacion: 199, mensual: 30 };
-  const n = clientes.filter(c => c.servicio === servicio).length + 1;
+  const n = clientes.flatMap(serviciosDe).filter(v => v.nombre === servicio).length + 1;
   const t = (ESCALERA[servicio] || []).find(([hasta]) => n <= hasta);
   return t ? { instalacion: t[1], mensual: t[2] } : { instalacion: '', mensual: '' };
 }

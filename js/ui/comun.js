@@ -12,7 +12,7 @@ const ICONO_NICHO = [[/posada|chalet|caba|hotel/i, '🏡'], [/tour|guía|sender/
 const ICONO_LINEA = { 'Páginas': '🌐', 'Sistemas': '📊', 'Afuera': '✈️', 'Asistentes': '💬' };
 export const iconoProspecto = p => (ICONO_NICHO.find(([r]) => r.test(`${p.nicho} ${p.negocio}`)) || [, ICONO_LINEA[p.linea] || '📍'])[1];
 const ICONO_SERVICIO = { 'Página web': '🏡', 'Sistema de control': '📊', 'Panel del dueño': '🧭', 'Asistente de WhatsApp': '💬' };
-export const iconoCliente = c => (/chalet|rancho|monta/i.test(c.negocio) ? '⛰️' : ICONO_SERVICIO[c.servicio] || '🤝');
+export const iconoCliente = c => (/chalet|rancho|monta/i.test(c.negocio) ? '⛰️' : ICONO_SERVICIO[c.servicios?.[0]?.nombre || c.servicio] || '🤝');
 
 export const saludoDelDia = (h = new Date().getHours()) => (h < 12 ? 'Buen día' : h < 19 ? 'Buenas tardes' : 'Buenas noches');
 export const fechaTxt = f => (f ? fechaCorta(f) : '');
