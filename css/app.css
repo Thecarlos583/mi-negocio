@@ -164,6 +164,15 @@ h1 { font-size: 27px; font-weight: 700; letter-spacing: -.6px; margin: 22px 4px 
 .resumen { margin: 12px 0 4px; }
 .resumen .amt { text-align: left; }
 
+/* ---------- Finanzas ---------- */
+.titulo-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.btn-ojo { width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; color: var(--ink); cursor: pointer; flex: none; }
+.btn-ojo[aria-pressed="true"] { background: #1b1712; color: #fff; }
+.tasa-fila { display: flex; align-items: flex-end; gap: 8px; }
+.tasa-fila .btn { margin-bottom: 10px; }
+.saldo-grande { font-size: 26px !important; font-weight: 800; font-variant-numeric: tabular-nums; }
+[data-cuenta] { cursor: pointer; }
+
 /* ---------- Metas ---------- */
 .steps { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .steps::-webkit-scrollbar { display: none; }

@@ -11,8 +11,9 @@ import { pintarClientes } from './ui/clientes.js';
 import { pintarProspectos } from './ui/prospectos.js';
 import { pintarMetas, revisarEscalon } from './ui/metas.js';
 import { hojaAjustes } from './ui/ajustes.js';
+import { pintarFinanzas } from './ui/finanzas.js';
 
-const VISTAS = { inicio: pintarInicio, clientes: pintarClientes, prospectos: pintarProspectos, metas: pintarMetas };
+const VISTAS = { inicio: pintarInicio, clientes: pintarClientes, prospectos: pintarProspectos, metas: pintarMetas, finanzas: pintarFinanzas };
 let actual = null;
 
 export function ir(v, { animar = true } = {}) {
@@ -40,7 +41,7 @@ const repintar = () => actual && ir(actual, { animar: false });
 $$('.nav button').forEach(b => b.addEventListener('click', () => { if (arrastre.movio) return; cerrarHoja(true); ir(b.dataset.v); }));
 
 // ---------- Barra de abajo: píldora de vidrio que se desliza y se puede arrastrar ----------
-const ORDEN = ['inicio', 'clientes', 'prospectos', 'metas'];
+const ORDEN = ['inicio', 'clientes', 'prospectos', 'metas', 'finanzas'];
 const nav = $('.nav'), pildora = $('.nav-pill');
 function moverPildora(v) {
   const b = $(`.nav button[data-v="${v}"]`);

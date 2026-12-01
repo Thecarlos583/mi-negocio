@@ -6,7 +6,7 @@ import { s, guardar, alCambiar } from './datos.js';
 import { hoyISO } from './util.js';
 import { validarTanda, prepararTanda, aplicarTanda, mantener } from './logica/prospectos.js';
 import { validarCambios, aplicarCambios } from './logica/cambios.js';
-import { validarArranque, aplicarArranque, construirEstado, construirRespaldo, huella, sinHora, aBase64 } from './logica/nube.js';
+import { validarArranque, aplicarArranque, construirEstado, construirRespaldo, restaurarFinanzas, huella, sinHora, aBase64 } from './logica/nube.js';
 
 export const REPO = 'mi-negocio-datos';
 const API = 'https://api.github.com';
@@ -81,9 +81,20 @@ export function aplicarTexto(carpeta, texto, archivo = '') {
   return '';
 }
 
+// Una sola vez por teléfono: trae las finanzas del respaldo si aquí nunca se tocaron (cambio de teléfono).
+async function revisarRespaldo(c, mensajes) {
+  if (c.respaldoRevisado || s.meta.finanzas?.editado) return;
+  const res = await api('/contents/estado/respaldo.json', { raw: true });
+  if (res.ok) { try { if (restaurarFinanzas(s, JSON.parse(await res.text()))) mensajes.push('Finanzas restauradas del respaldo'); } catch {} }
+  else if (res.status !== 404) return;
+  c.respaldoRevisado = true;
+  await guardarConfig(c);
+}
+
 async function recibir() {
   const c = config(), mensajes = [];
   c.aplicados ||= {};
+  await revisarRespaldo(c, mensajes);
   for (const carpeta of ['inicial', 'tandas', 'cambios', 'aprendizajes']) {
     for (const f of await listar(carpeta)) {
       if (carpeta === 'inicial' && f.name !== 'arranque-v2.json') continue;      // datos-v3.json es de la v1

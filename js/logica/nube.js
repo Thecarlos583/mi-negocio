@@ -52,9 +52,18 @@ export function construirEstado(s, hoy, ahora) {
   };
 }
 
+// El respaldo lleva todo, también las finanzas personales (estado.json nunca las lleva). El token nunca sale del teléfono.
 export function construirRespaldo(s, hoy) {
-  const { sync, ...meta } = s.meta;      // el token nunca sale del teléfono
-  return { tipo: 'respaldo', app: 'mi-negocio-v2', version: 3, generado: hoy, prospectos: s.prospectos, historial: s.historial, clientes: s.clientes, tandas: s.tandas, meta };
+  const { sync, finanzas, ...meta } = s.meta;
+  return { tipo: 'respaldo', app: 'mi-negocio-v2', version: 4, generado: hoy, prospectos: s.prospectos, historial: s.historial, clientes: s.clientes, tandas: s.tandas, meta, finanzas: finanzas || null };
+}
+
+// Teléfono nuevo: si aquí las finanzas nunca se tocaron y el respaldo trae unas, se restauran.
+export function restaurarFinanzas(s, respaldo) {
+  const f = respaldo?.finanzas;
+  if (s.meta.finanzas?.editado || !f?.editado || !Array.isArray(f.cuentas)) return false;
+  s.meta.finanzas = f;
+  return true;
 }
 
 export function huella(texto) {

@@ -300,3 +300,29 @@ test('un teléfono existe una sola vez: dónde está', () => {
   assert.equal(P.dondeEsta(s, '04149999999').donde, 'historial');
   assert.equal(P.dondeEsta(s, ''), null);
 });
+
+test('finanzas: totales en $ y Bs, USDT 1:1, historial corto; solo en el respaldo', async () => {
+  const F = await import('../js/logica/finanzas.js');
+  const { construirRespaldo, restaurarFinanzas } = await import('../js/logica/nube.js');
+  const f = F.finanzasNuevas();
+  assert.deepEqual(f.cuentas.map(c => c.moneda), ['USD', 'Bs', 'USDT', 'USD', 'Bs']);
+  const [efectivo, bs, usdt] = f.cuentas;
+  F.cambiarSaldo(efectivo, 100, '2026-12-01'); F.cambiarSaldo(efectivo, 120, '2026-12-01'); F.cambiarSaldo(efectivo, 90, '2026-12-02');
+  assert.deepEqual(efectivo.historial, [{ fecha: '2026-12-02', antes: 120 }, { fecha: '2026-12-01', antes: 0 }], 'un cambio por día');
+  assert.equal(F.cambiarSaldo(efectivo, 90, '2026-12-03'), false);
+  F.cambiarSaldo(bs, 9300, '2026-12-01'); F.cambiarSaldo(usdt, 50, '2026-12-01');
+  assert.deepEqual(F.totales(f, 930), { usd: 150, bs: 139500, faltaTasa: false });
+  assert.equal(F.totales(f, null).faltaTasa, true);
+  assert.equal(F.totales(f, null).usd, 140);
+  const s = { ...vacio(), meta: { finanzas: { ...f, editado: true }, sync: { token: 'x' } } };
+  const r = construirRespaldo(s, '2026-12-01');
+  assert.equal(r.finanzas.cuentas.length, 5);
+  assert.equal(r.meta.sync, undefined); assert.equal(r.meta.finanzas, undefined);
+  assert.ok(!JSON.stringify(construirEstado(s, '2026-12-01', 'x')).includes('Tarjeta OKX'), 'estado.json sin finanzas');
+  const nuevo = { ...vacio(), meta: { finanzas: F.finanzasNuevas() } };
+  assert.equal(restaurarFinanzas(nuevo, r), true);
+  assert.equal(nuevo.meta.finanzas.cuentas[0].saldo, 90);
+  assert.equal(restaurarFinanzas(nuevo, r), false, 'ya restauradas: no se repite');
+  nuevo.meta.finanzas.cuentas[0].saldo = 1;
+  assert.equal(restaurarFinanzas(nuevo, { finanzas: { editado: true, cuentas: [] } }), false, 'lo editado aquí nunca se pisa');
+});
