@@ -1,8 +1,8 @@
 # ESTADO de mi-negocio
-Actualizado: 13-nov-2026. Contexto del negocio: `%USERPROFILE%\agencia-carlos\AGENTS.md` y `contexto\proyectos.md`.
+Actualizado: 1-dic-2026. Contexto del negocio: `%USERPROFILE%\agencia-carlos\AGENTS.md` y `contexto\proyectos.md`.
 
 ## Qué es
-**Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2, estilo vidrio, pestañas Inicio, Clientes, Prospectos y Metas).
+**Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2.1, estilo vidrio, pestañas Inicio, Clientes, Prospectos, Metas y Finanzas).
 
 ## Cómo está hecho
 - HTML, CSS y JS sin build ni librerías. Los datos viven **solo en el teléfono** (IndexedDB).
@@ -16,6 +16,8 @@ Actualizado: 13-nov-2026. Contexto del negocio: `%USERPROFILE%\agencia-carlos\AG
 
 ## Terminado
 - v2 completa (22-oct al 1-nov): tandas, seguimientos, cobros con mensajes sin rayas largas, metas (camioneta), cambios desde el chat, barra de vidrio.
+
+- v2.1 (1-dic, prompt 51, etiqueta de regreso `antes-51`): clientes con varios servicios (Propuesto, En proceso, Activo, Pausado), ficha con subsección Servicios, pagos por servicio o General (USDT, Binance/OKX, Por confirmar), agregar, editar y quitar clientes (archivados con Restaurar en Ajustes), aviso de teléfono repetido, pestaña Finanzas (cuentas en USD, USDT y Bs, tasa BCV, ojo para ocultar), carpeta `migraciones/` del repo privado con marca de una sola vez. Ingreso fijo y meta suman solo servicios activos. Service worker v2-9 con HTML primero de la red; marca `<meta name="build">`.
 
 ## Pendientes, en orden de prioridad
 1. Dejar cargada la semana completa de tandas (30 por día) en `mi-negocio-datos`.
