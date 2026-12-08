@@ -19,6 +19,8 @@ Actualizado: 8-dic-2026.
 
 - v2.1 (1-dic, prompt 51, etiqueta de regreso `antes-51`): clientes con varios servicios (Propuesto, En proceso, Activo, Pausado), ficha con subsección Servicios, pagos por servicio o General (USDT, Binance/OKX, Por confirmar), agregar, editar y quitar clientes (archivados con Restaurar en Ajustes), aviso de teléfono repetido, pestaña Finanzas (cuentas en USD, USDT y Bs, tasa BCV, ojo para ocultar), carpeta `migraciones/` del repo privado con marca de una sola vez. Ingreso fijo y meta suman solo servicios activos. Service worker v2-9 con HTML primero de la red; marca `<meta name="build">`.
 
+- 8-dic (prompt 68): op `quitar` en `cambios/` (saca prospectos sin escribir, sin historial). Build `68-20261208-0203`, caché v2-11.
+
 ## Pendientes, en orden de prioridad
 1. Dejar cargada la semana completa de tandas (30 por día) en `mi-negocio-datos`.
 2. No mostrar «lo que funciona y lo que no» ni pedir que se clasifiquen los ~500 prospectos viejos (están muertos).
