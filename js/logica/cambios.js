@@ -130,6 +130,13 @@ export function aplicarCambios(s, obj, hoy, tasa) {
         if (p.escrito) continue;
         p.escrito = x.fecha || hoy; p.etapa = 'Escrito'; p.seguimientos = [];
         avisos.push(`Escrito: ${p.negocio}`);
+      } else if (x.op === 'quitar') {
+        // Saca un prospecto al que todavía no se le escribió, sin pasarlo al historial ni contarlo como enviado.
+        const p = buscarProspecto(s, x);
+        if (!p) { errores.push(`No encontré a ${x.negocio || x.telefono}`); continue; }
+        if (p.escrito) { errores.push(`${p.negocio} ya está escrito: no lo quito`); continue; }
+        s.prospectos = s.prospectos.filter(y => y !== p);
+        avisos.push(`${p.negocio}: fuera de la tanda`);
       } else if (x.op === 'cerrar_tanda') {
         const lista = s.prospectos.filter(p => p.tanda === x.tanda && p.etapa === 'Escrito');
         lista.forEach(p => cambiarEtapa(s, p, 'No respondió', {}, hoy));

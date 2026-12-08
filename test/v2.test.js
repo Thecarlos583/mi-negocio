@@ -167,6 +167,20 @@ test('cambios desde el chat: pago, etapa, revivir del historial y cerrar tanda',
   assert.equal(s.historial.some(h => h.telefono === '584149999999'), false);
 });
 
+test('quitar saca solo a los que no están escritos, sin historial', () => {
+  const s = { prospectos: [
+    { id: 'a', telefono: '584121112233', negocio: 'Nuevo', etapa: 'Por escribir', escrito: '' },
+    { id: 'b', telefono: '584121114455', negocio: 'Escrito', etapa: 'Escrito', escrito: '2026-12-07', seguimientos: [] },
+  ], historial: [], clientes: [], meta: {} };
+  const r = aplicarCambios(s, { cambios: [
+    { op: 'quitar', telefono: '0412 111 2233' }, { op: 'quitar', telefono: '0412 111 4455' }, { op: 'quitar', telefono: '0412 000 0000' },
+  ] }, '2026-12-08', null);
+  assert.deepEqual(s.prospectos.map(p => p.negocio), ['Escrito']);
+  assert.equal(s.historial.length, 0);
+  assert.equal(r.avisos.length, 1);
+  assert.equal(r.errores.length, 2);
+});
+
 test('migración de los datos viejos y estado para Claude', () => {
   const v3 = { generado: '2026-10-23', ajustes: { tasaBCV: { fecha: '2026-10-22', usd: 884.7 } }, tandas: [], prospectos: [
     { negocio: 'Alberto', telefono: '17864453327', etapa: 'Respondió', primerContacto: '2026-10-23', proximaFecha: '2026-11-20', proximoPaso: 'Volver a escribir' },
