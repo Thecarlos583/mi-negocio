@@ -1,5 +1,5 @@
 # ESTADO de mi-negocio
-Actualizado: 1-dic-2026. Contexto del negocio: `%USERPROFILE%\agencia-carlos\AGENTS.md` y `contexto\proyectos.md`.
+Actualizado: 8-dic-2026.
 
 ## Qué es
 **Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2.1, estilo vidrio, pestañas Inicio, Clientes, Prospectos, Metas y Finanzas).
