@@ -51,5 +51,5 @@ function archivados() {
   if (!l.length) return '';
   return `<details class="reservas plegable" style="margin-top:18px"><summary>Clientes archivados (${l.length})</summary>
     ${l.map(c => `<div class="item"><div class="grow"><div class="name">${esc(c.negocio)}</div><div class="small">${esc([c.contacto, c.retirado ? 'archivado el ' + c.retirado.split('-').reverse().join('/') : ''].filter(Boolean).join(' · '))}</div></div>
-      <button class="btn light chico" type="button" data-restaurar="${c.id}">Restaurar</button></div>`).join('')}</details>`;
+      <button class="btn light chico" type="button" data-restaurar="${esc(c.id)}">Restaurar</button></div>`).join('')}</details>`;
 }

@@ -1,6 +1,6 @@
 // Clientes y cobros: lista, ficha con sus servicios, cobrar por WhatsApp, anotar pagos, agregar, editar y quitar.
 import { s, guardar } from '../datos.js';
-import { hoyISO, fechaCorta, aFecha } from '../util.js';
+import { hoyISO, fechaCorta, aFecha, montoOK } from '../util.js';
 import { normalizarTelefono } from '../telefono.js';
 import * as C from '../logica/cobros.js';
 import { nuevoCliente, nuevoPago, cambiarEstadoServicio, publicarServicio } from '../logica/cambios.js';
@@ -19,7 +19,7 @@ export function filaCobro(x, hoy) {
     <div class="ic">${iconoCliente(x.c)}</div>
     <div class="grow"><div class="name">${esc(x.c.negocio)}</div><div class="small">${esc(`${x.concepto} · ${x.detalle}`)}</div></div>
     <div style="text-align:right"><div class="amt">${C.usdTxt(C.montoCobro(x, hoy))}</div>
-      ${toca ? `<button class="btn wa" data-cobrar="${x.c.id}" data-sv="${x.sv.id}" data-tipo="${x.tipo}">Cobrar</button>${q && q.clase === 'red' ? `<div class="chip red" style="margin-top:4px">${q.texto}</div>` : ''}`
+      ${toca ? `<button class="btn wa" data-cobrar="${esc(x.c.id)}" data-sv="${esc(x.sv.id)}" data-tipo="${esc(x.tipo)}">Cobrar</button>${q && q.clase === 'red' ? `<div class="chip red" style="margin-top:4px">${q.texto}</div>` : ''}`
         : `<span class="chip ${q.clase}">${fechaCorta(x.fecha)} · ${q.texto}</span>`}</div>
   </div>`;
 }
@@ -57,7 +57,7 @@ export function pintarClientes(el) {
 function tarjeta(c, hoy) {
   const chip = C.chipCliente(c, hoy), l = C.vistas(c);
   const hayCobro = C.proximosCobros([c], hoy).length > 0;
-  return `<div class="card glass" data-cliente="${c.id}">
+  return `<div class="card glass" data-cliente="${esc(c.id)}">
     <div style="display:flex;justify-content:space-between;align-items:start;gap:8px">
       <div style="min-width:0"><div class="tag">${l.length > 1 ? `${l.length} servicios` : esc(l[0]?.servicio || 'Sin servicios')}</div><div class="name" style="font-size:16px">${esc(c.negocio)}</div>
         <div class="small">${esc([c.contacto, c.zona].filter(Boolean).join(' · '))}</div></div>
@@ -70,8 +70,8 @@ function tarjeta(c, hoy) {
     </div>
     <div class="servs">${l.map(x => lineaServicio(x, hoy)).join('')}</div>
     <div class="row" style="margin-top:12px;gap:8px">
-      ${hayCobro ? `<button class="btn wa" style="padding:11px" data-cobrar="${c.id}">Cobrar por WhatsApp</button>` : ''}
-      <button class="btn light" data-pago="${c.id}">Anotar pago</button>
+      ${hayCobro ? `<button class="btn wa" style="padding:11px" data-cobrar="${esc(c.id)}">Cobrar por WhatsApp</button>` : ''}
+      <button class="btn light" data-pago="${esc(c.id)}">Anotar pago</button>
     </div>
   </div>`;
 }
@@ -143,9 +143,9 @@ function bloqueServicio(c, x, hoy) {
     <div class="bar"><b data-w="${x.instalacion ? (pagadoI / x.instalacion) * 100 : 100}" style="width:${x.instalacion ? Math.min(100, (pagadoI / x.instalacion) * 100) : 100}%"></b></div>
     <div class="small">${esc(partes.join(' · '))}${x.nota ? `<br>${esc(x.nota)}` : ''}</div>
     <div class="row" style="margin-top:10px;gap:8px">
-      <button class="btn light chico" data-editar-servicio="${x.id}">Editar</button>
-      <button class="btn light chico" data-pago-sv="${x.id}">Anotar pago</button>
-      ${C.proximosCobros([c], hoy).some(y => y.sv.id === x.id) && c.telefono ? `<button class="btn wa" data-cobrar="${c.id}" data-sv="${x.id}">Cobrar</button>` : ''}
+      <button class="btn light chico" data-editar-servicio="${esc(x.id)}">Editar</button>
+      <button class="btn light chico" data-pago-sv="${esc(x.id)}">Anotar pago</button>
+      ${C.proximosCobros([c], hoy).some(y => y.sv.id === x.id) && c.telefono ? `<button class="btn wa" data-cobrar="${esc(c.id)}" data-sv="${esc(x.id)}">Cobrar</button>` : ''}
     </div>
   </div>`;
 }
@@ -156,14 +156,14 @@ function listaPagos(c) {
   const nombre = id => C.serviciosDe(c).find(v => v.id === id)?.nombre || 'General';
   return `<div class="sec" style="margin-top:18px"><h3>Pagos</h3></div>${pagos.map(p => `<div class="item">
     <div class="grow"><div class="name">${C.usdTxt(p.monto)} · ${esc(p.etiqueta || p.concepto)}</div><div class="small">${esc([p.fecha ? fechaCorta(p.fecha) : 'sin fecha', p.metodo, nombre(p.servicio)].filter(Boolean).join(' · '))}</div></div>
-    <button class="link" type="button" data-editar-pago="${p.id}">Editar</button></div>`).join('')}`;
+    <button class="link" type="button" data-editar-pago="${esc(p.id)}">Editar</button></div>`).join('')}`;
 }
 
 // ---------- Formularios ----------
 const opciones = (lista, actual) => lista.map(o => `<option${o === actual ? ' selected' : ''}>${esc(o)}</option>`).join('');
 const num = v => (v === '' || v == null ? '' : String(v).replace('.', ','));
 const leerNum = v => { const n = parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
-const leerNumSuelto = v => { const t = String(v).trim(); if (!t) return 0; return /,/.test(t) ? leerNum(t) : parseFloat(t) || 0; };
+const leerNumSuelto = v => { const t = String(v).trim(); if (!t) return 0; return montoOK(/,/.test(t) ? leerNum(t) : parseFloat(t)); };
 const leerDia = v => Math.min(31, Math.max(0, parseInt(v, 10) || 0)) || null;
 const listaServicios = `<datalist id="dl-servicios">${C.SERVICIOS.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
 
@@ -240,7 +240,7 @@ function formServicio(c, sv = null) {
       <div class="row"><label class="f">Instalación $<input name="instalacion" inputmode="decimal" value="${num(v.instalacion)}" placeholder="60"></label>
         <label class="f">Mensual $<input name="mensual" inputmode="decimal" value="${num(v.mensual)}" placeholder="0"></label></div>
       <div class="row"><label class="f">Cobra el día<input name="diaCobro" inputmode="numeric" value="${v.diaCobro || ''}" placeholder="Al publicar"></label>
-        <label class="f">${C.palabraEntrega(v)} el<input name="publicada" type="date" value="${v.publicada || ''}"></label></div>
+        <label class="f">${C.palabraEntrega(v)} el<input name="publicada" type="date" value="${esc(v.publicada || '')}"></label></div>
       <label class="f">Nota<input name="nota" value="${esc(v.nota || '')}" placeholder="$60 para empezar"></label>
       <p class="small">Solo los servicios activos suman al ingreso fijo. Al poner la fecha de ${C.esPagina(v) ? 'publicada' : 'entrega'}, la mensualidad empieza 30 días después.</p>
       ${listaServicios}
@@ -298,14 +298,14 @@ export function formPago(id, op = {}) {
       : C.vistas(c).some(x => C.mensualidadesVencidas(x, hoy).length) ? 'Mensualidad' : C.vistas(c).some(x => C.saldoInstalacion(x) > 0) ? 'Instalación' : 'Mensualidad';
     if (!svId) svId = C.servicioPorDefecto(c, concepto, hoy)?.id || '';
   }
-  const opcionesServicio = [...C.serviciosDe(c).map(v => `<option value="${v.id}"${v.id === svId ? ' selected' : ''}>${esc(v.nombre)}</option>`),
+  const opcionesServicio = [...C.serviciosDe(c).map(v => `<option value="${esc(v.id)}"${v.id === svId ? ' selected' : ''}>${esc(v.nombre)}</option>`),
     `<option value=""${!svId ? ' selected' : ''}>General</option>`].join('');
   const metodos = p?.metodo && !C.FORMAS_PAGO.includes(p.metodo) ? [...C.FORMAS_PAGO, p.metodo] : C.FORMAS_PAGO;
   const cuerpo = abrirHoja(`
     <div class="sec"><h3>${p ? 'Editar pago' : 'Anotar pago'} · ${esc(c.negocio)}</h3><button class="link" data-volver>Volver</button></div>
     <form id="f-pago">
       <div class="row"><label class="f">Monto $<input name="monto" inputmode="decimal" required value="${num(p ? p.monto : sugerir(svId, concepto))}"></label>
-        <label class="f">Fecha<input name="fecha" type="date" value="${p?.fecha || hoy}"></label></div>
+        <label class="f">Fecha<input name="fecha" type="date" value="${esc(p?.fecha || hoy)}"></label></div>
       <div class="row"><label class="f">Servicio<select name="servicio">${opcionesServicio}</select></label>
         <label class="f">Concepto<select name="concepto">${opciones(['Instalación', 'Mensualidad'], concepto)}</select></label></div>
       <label class="f">Cómo pagó<select name="metodo">${opciones(metodos, p?.metodo || 'Pago móvil')}</select></label>

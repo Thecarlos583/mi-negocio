@@ -60,7 +60,7 @@ export function pintarFinanzas(el) {
 function filaCuenta(c, t) {
   const otra = c.moneda === 'Bs' ? F.enUSD(c, t) : F.enBs(c, t);
   const eq = otra == null ? 'sin tasa' : fin().oculto ? OCULTO : `≈ ${c.moneda === 'Bs' ? usdTxt(otra) : bsTxt(otra)}`;
-  return `<div class="item" data-cuenta="${c.id}">
+  return `<div class="item" data-cuenta="${esc(c.id)}">
     <div class="grow"><div class="name">${esc(c.nombre)}</div><div class="small">${esc(c.moneda)} · ${eq}</div></div>
     <div class="amt">${monto(c.saldo, c.moneda)}</div>
   </div>`;

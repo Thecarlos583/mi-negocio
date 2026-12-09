@@ -2,7 +2,7 @@
 import { normalizarTelefono, normalizarNombre } from '../telefono.js';
 import { cambiarEtapa, RESPONDIERON, SERVICIO_DE_LINEA, dondeEsta } from './prospectos.js';
 import * as C from './cobros.js';
-import { uid } from '../util.js';
+import { uid, montoOK } from '../util.js';
 
 export function validarCambios(obj) {
   if (!obj || !Array.isArray(obj.cambios)) return 'El archivo no trae la lista «cambios».';
@@ -21,7 +21,7 @@ export const buscarCliente = (s, nombre) => {
 // «Instalación (50%)» se guarda como Instalación y conserva su texto para mostrarlo.
 const MAPA_CONCEPTO = c => (/instalaci/i.test(c || '') ? 'Instalación' : 'Mensualidad');
 export function nuevoPago(d, tasa) {
-  const concepto = MAPA_CONCEPTO(d.concepto), p = { id: uid(), fecha: d.fecha, monto: +d.monto || 0, concepto, metodo: d.metodo || '', tasa: +d.tasa || tasa?.usd || null };
+  const concepto = MAPA_CONCEPTO(d.concepto), p = { id: uid(), fecha: d.fecha, monto: montoOK(d.monto), concepto, metodo: d.metodo || '', tasa: montoOK(d.tasa) || tasa?.usd || null };
   if (d.servicio) p.servicio = d.servicio;
   if (d.concepto && d.concepto !== concepto) p.etiqueta = String(d.concepto);
   return p;

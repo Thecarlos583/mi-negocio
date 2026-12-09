@@ -66,6 +66,16 @@ export function restaurarFinanzas(s, respaldo) {
   return true;
 }
 
+// Restauración completa desde estado/respaldo.json (teléfono nuevo o datos perdidos). Solo sobre una base vacía; nunca toca el token.
+export function restaurarRespaldo(s, r) {
+  if (r?.tipo !== 'respaldo' || !['prospectos', 'historial', 'clientes', 'tandas'].every(k => Array.isArray(r[k]))) return 'No es un respaldo de Mi Negocio.';
+  if (s.clientes.length || s.prospectos.length || s.historial.length) return 'Esta copia ya tiene datos; no se pisan.';
+  Object.assign(s, { prospectos: r.prospectos, historial: r.historial, clientes: r.clientes, tandas: r.tandas });
+  s.meta = { ...(r.meta || {}), ...(s.meta?.sync ? { sync: s.meta.sync } : {}), ...(r.finanzas ? { finanzas: r.finanzas } : {}) };
+  C.migrarClientes(s.clientes);
+  return '';
+}
+
 export function huella(texto) {
   let h = 5381;
   for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) | 0;

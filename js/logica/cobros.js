@@ -1,7 +1,7 @@
 // Clientes, servicios y cobros. Funciones puras. Las fechas van como AAAA-MM-DD.
 // Un cliente tiene varios servicios (c.servicios). Cada pago va a un servicio (p.servicio = id) o a «General» (sin servicio).
 // Las funciones de cobro trabajan sobre una «vista» de un servicio: { instalacion, mensual, diaCobro, inicioCobro, ..., pagos }.
-import { sumarDias, difDias, aFecha, iso, MESES_LARGOS, uid } from '../util.js';
+import { sumarDias, difDias, aFecha, iso, MESES_LARGOS, uid, montoOK } from '../util.js';
 import { normalizarNombre } from '../telefono.js';
 
 export const SERVICIOS = ['Página web', 'Sistema de control', 'Panel del dueño', 'Asistente de WhatsApp', 'Sistema de membresía', 'Novedades', 'Panel administrativo', 'Suscripción por correo'];
@@ -26,7 +26,7 @@ export function nuevoServicio(d = {}) {
   const estado = ESTADOS.includes(d.estado) ? d.estado : 'En proceso';
   return {
     id: 's' + uid(), nombre: String(d.nombre || d.servicio || 'Página web').trim(), estado,
-    instalacion: +d.instalacion || 0, mensual: +d.mensual || 0, diaCobro: +d.diaCobro || null,
+    instalacion: montoOK(d.instalacion), mensual: montoOK(d.mensual), diaCobro: Math.min(31, Math.max(0, parseInt(d.diaCobro, 10) || 0)) || null,
     publicada: d.publicada || null, inicioCobro: d.inicioCobro || null, baseMensualidades: +d.baseMensualidades || 0,
     desde: d.desde || (estado === 'Activo' ? d.publicada || d.hoy || null : null), nota: d.nota || '',
   };

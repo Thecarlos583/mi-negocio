@@ -21,6 +21,8 @@ Actualizado: 8-dic-2026.
 
 - 8-dic (prompt 68): op `quitar` en `cambios/` (saca prospectos sin escribir, sin historial). Build `68-20261208-0203`, caché v2-11.
 
+- 8-dic (prompt 71, seguridad): informe en `docs/seguridad.md`; montos validados (`montoOK`), ids y fechas escapados, CSP por meta, `restaurarRespaldo`, `test/seguridad.test.js`. Etiqueta de regreso `antes-de-71`. Build `71-20261208-2050`, caché v2-12. Falta que Carlos confirme el alcance del token y abra la app publicada para ver que la CSP no estorba.
+
 ## Pendientes, en orden de prioridad
 1. Dejar cargada la semana completa de tandas (30 por día) en `mi-negocio-datos`.
 2. No mostrar «lo que funciona y lo que no» ni pedir que se clasifiquen los ~500 prospectos viejos (están muertos).

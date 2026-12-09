@@ -41,14 +41,14 @@ export function pintarProspectos(el) {
 
     <div class="card glass">
       <div class="sec"><h3>Tanda de hoy</h3><span class="chip gray">${r.hoy.total ? `${r.hoy.escritos} de ${r.hoy.total} escritos` : 'Sin tanda'}</span></div>
-      ${tanda.map(p => `<div class="item" data-p="${p.id}">
+      ${tanda.map(p => `<div class="item" data-p="${esc(p.id)}">
         <div class="ic">${iconoProspecto(p)}</div>
-        <div class="grow" data-estado="${p.id}"><div class="name">${esc(p.negocio)}</div><div class="small">${esc([p.linea, p.zona].filter(Boolean).join(' · '))}</div></div>
-        <button class="btn wa" data-escribir="${p.id}">Escribir</button></div>`).join('')}
+        <div class="grow" data-estado="${esc(p.id)}"><div class="name">${esc(p.negocio)}</div><div class="small">${esc([p.linea, p.zona].filter(Boolean).join(' · '))}</div></div>
+        <button class="btn wa" data-escribir="${esc(p.id)}">Escribir</button></div>`).join('')}
       ${!tanda.length ? `<p class="vacio">${r.hoy.total ? '¡Listo! Escribiste toda la tanda de hoy.' : 'Todavía no llega la tanda de hoy. La arma Claude en el chat y aparece aquí sola.'}</p>` : ''}
       ${reservas.length ? `<details class="reservas"><summary>Reservas (${reservas.length})</summary>${reservas.map(p => `<div class="item">
-        <div class="ic">${iconoProspecto(p)}</div><div class="grow" data-estado="${p.id}"><div class="name">${esc(p.negocio)}</div><div class="small">${esc(p.linea)} · reserva</div></div>
-        <button class="btn wa" data-escribir="${p.id}">Escribir</button></div>`).join('')}</details>` : ''}
+        <div class="ic">${iconoProspecto(p)}</div><div class="grow" data-estado="${esc(p.id)}"><div class="name">${esc(p.negocio)}</div><div class="small">${esc(p.linea)} · reserva</div></div>
+        <button class="btn wa" data-escribir="${esc(p.id)}">Escribir</button></div>`).join('')}</details>` : ''}
       ${tanda.length ? '<p class="note">Al tocar Escribir se abre WhatsApp con el mensaje listo</p>' : ''}
     </div>
 
@@ -57,21 +57,21 @@ export function pintarProspectos(el) {
       ${segs.length > 1 ? `<button class="btn light full chico" data-muertos-todos style="margin:-2px 0 6px">✖ Dar por muertos a los ${segs.length}</button>` : ''}
       ${segs.map(x => `<div class="item">
         <div class="ic">${iconoProspecto(x.p)}</div>
-        <div class="grow" data-estado="${x.p.id}"><div class="name">${esc(x.p.negocio)}</div>
+        <div class="grow" data-estado="${esc(x.p.id)}"><div class="name">${esc(x.p.negocio)}</div>
           <div class="small">${esc(x.p.tanda || 'Sin tanda')} · ${ordinal(x.numero)} seguimiento${x.atraso ? ` · <b style="color:#a8322e">atrasado ${plural(x.atraso, 'día', 'días')}</b>` : ''}</div></div>
-        <button class="btn light chico" data-seguir="${x.p.id}">Seguimiento</button>
-        <button class="btn-x" data-muerto="${x.p.id}" aria-label="Dar por muerto">✖</button></div>`).join('') || '<p class="vacio">Hoy no toca ningún seguimiento.</p>'}
+        <button class="btn light chico" data-seguir="${esc(x.p.id)}">Seguimiento</button>
+        <button class="btn-x" data-muerto="${esc(x.p.id)}" aria-label="Dar por muerto">✖</button></div>`).join('') || '<p class="vacio">Hoy no toca ningún seguimiento.</p>'}
       <p class="note">Vienen de tandas anteriores. Toca ✖ si ya no vale la pena: pasa al historial y suma a tu recorrido.</p>
     </div>
 
     <div class="card glass">
       <div class="sec"><h3>Te respondieron</h3><span class="chip ${resp.length ? '' : 'gray'}">${resp.length}</span></div>
-      ${resp.map(p => `<div class="item" data-estado="${p.id}">
+      ${resp.map(p => `<div class="item" data-estado="${esc(p.id)}">
         <div class="ic">${iconoProspecto(p)}</div>
         <div class="grow"><div class="name">${esc(p.negocio)}</div>
           <div class="small">${esc(p.proximoPaso || 'Sin próximo paso')}${p.proximaFecha ? ` · <span ${p.proximaFecha < hoy ? 'style="color:#a8322e;font-weight:700"' : ''}>${cuandoPaso(p.proximaFecha, hoy)}</span>` : ''}</div></div>
         <span class="chip ${CHIP_ETAPA[p.etapa] ?? ''}">${esc(p.etapa)}</span>
-        <button class="btn-x" data-muerto="${p.id}" aria-label="Dar por muerto">✖</button></div>`).join('') || '<p class="vacio">Cuando alguien te responda, tócalo en la tanda o en los seguimientos.</p>'}
+        <button class="btn-x" data-muerto="${esc(p.id)}" aria-label="Dar por muerto">✖</button></div>`).join('') || '<p class="vacio">Cuando alguien te responda, tócalo en la tanda o en los seguimientos.</p>'}
     </div>
     <p class="note"><button class="link" data-pegar>Pegar tanda</button></p>`;
 }
@@ -128,7 +128,7 @@ function hojaEstado(id) {
     <div class="small" style="margin:-4px 0 10px">${esc([p.tanda, p.zona, p.escrito ? `escrito el ${fechaCorta(p.escrito)}` : 'sin escribir'].filter(Boolean).join(' · '))}. ¿En qué quedó?</div>
     <div class="opts">${P.ETAPAS_HOJA.map(([e, t]) => `<button type="button" data-etapa="${e}" class="${e === elegido ? 'on' : ''}">${t}</button>`).join('')}</div>
     <label class="f">Próximo paso<input id="h-paso" value="${esc(p.proximoPaso || '')}" placeholder="Mandarle la demostración"></label>
-    <label class="f">Fecha<input id="h-fecha" type="date" value="${p.proximaFecha || ''}"></label>
+    <label class="f">Fecha<input id="h-fecha" type="date" value="${esc(p.proximaFecha || '')}"></label>
     <button class="btn dark full" id="h-guardar" style="margin-top:6px">Guardar</button>
     ${p.telefono ? `<button class="btn light full" id="h-wa" style="margin-top:8px">Abrir WhatsApp</button>` : ''}`);
   cuerpo.addEventListener('click', async e => {
