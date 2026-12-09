@@ -1,5 +1,5 @@
 # ESTADO de mi-negocio
-Actualizado: 8-dic-2026.
+Actualizado: 9-dic-2026 (marca 72-20261209-1200: solo subida de versión; tandas en el repo privado).
 
 ## Qué es
 **Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2.1, estilo vidrio, pestañas Inicio, Clientes, Prospectos, Metas y Finanzas).
