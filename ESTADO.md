@@ -33,3 +33,6 @@ Actualizado: 9-dic-2026 (marca 72-20261209-1200: solo subida de versión; tandas
 
 ## Archivos de referencia
 `LEEME.md`. Prompts en `agencia-carlos\claude\`: `prompt_app_mi_negocio.md`, `prompt_mi_negocio_v2.md`, `prompt_modulo_10_panel.md` y `prompt_modulo_sincronizacion.md`.
+
+## 15-dic (prompt 78)
+- Publicada la versión `mi-negocio-v2-15`, build `78-20261215-0523` (curl verificado). Sin cambios de código; solo subida de versión. Datos del martes en el repo privado.
