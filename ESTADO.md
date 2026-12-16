@@ -43,7 +43,7 @@ Actualizado: 16-dic-2026 (prompt 86: pantalla Analítica, build 86-20261216-1218
 - Pantalla nueva **Analítica** (solo lectura): se entra desde la tarjeta «Analítica» en Prospectos o desde Ajustes. La pestaña Prospectos queda iluminada; deslizar a la derecha vuelve.
 - Bloques: embudo (enviados, respondieron, con interés, vista previa, clientes), qué hacer hoy (solo nichos con 10 o más enviados), por nicho o familia (ordenable), por línea, por zona (estado o ciudad), por tanda y por día con tendencia, por texto del mensaje (portafolio y trabajo que se muestra) y por fuente. Períodos: últimos 30 días, desde la tanda 20 (por defecto) y todo. Cada cifra abre la lista de prospectos.
 - Cómo calcula: el historial del teléfono solo guarda teléfono y fecha, así que la pantalla lee (sin aplicar nada) `tandas/`, `cambios/` e `inicial/datos-v3.json` del repo privado y los guarda en la caché `mi-negocio-analitica` por sha. Lógica pura en `js/logica/analitica.js` con pruebas en `test/analitica.test.js` (31/31). Prueba con datos reales en `test/datos-reales/analitica-real.mjs` (ignorada por git).
-- Verificado con el respaldo real: 1.291 del historial + 48 vivos escritos = 1.339 = 1.325 enviados + 14 que la app marcó como enviados pero, según las notas, nunca se enviaron (salen aparte en «De dónde salen los números").
+- Verificado con el respaldo real: 1.291 del historial + 48 vivos escritos = 1.339 = 1.325 enviados + 14 que la app marcó como enviados pero, según las notas, nunca se enviaron (salen aparte en «De dónde salen los números»).
 - Hallazgo: la última respuesta anotada es del 6-nov. La pantalla lo avisa.
 - Capturas a 390 px en `shots/a86-*.png` (ignoradas por git).
 
