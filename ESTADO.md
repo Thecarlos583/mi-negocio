@@ -1,5 +1,5 @@
 # ESTADO de mi-negocio
-Actualizado: 9-dic-2026 (marca 72-20261209-1200: solo subida de versión; tandas en el repo privado).
+Actualizado: 16-dic-2026 (prompt 86: pantalla Analítica, build 86-20261216-1218, caché v2-16).
 
 ## Qué es
 **Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2.1, estilo vidrio, pestañas Inicio, Clientes, Prospectos, Metas y Finanzas).
@@ -25,7 +25,8 @@ Actualizado: 9-dic-2026 (marca 72-20261209-1200: solo subida de versión; tandas
 
 ## Pendientes, en orden de prioridad
 1. Dejar cargada la semana completa de tandas (30 por día) en `mi-negocio-datos`.
-2. No mostrar «lo que funciona y lo que no» ni pedir que se clasifiquen los ~500 prospectos viejos (están muertos).
+2. No pedir que se clasifiquen los ~500 prospectos viejos (están muertos). La Analítica los muestra solo en el período «Todo».
+3. Fase 2 del prompt 86 (datos que faltan): propuesta abajo, **sin aplicar** hasta que Carlos diga.
 
 ## Decisiones importantes
 - Nunca repetir un teléfono: cada número existe una sola vez (prospecto, historial o cliente).
@@ -36,3 +37,18 @@ Actualizado: 9-dic-2026 (marca 72-20261209-1200: solo subida de versión; tandas
 
 ## 15-dic (prompt 78)
 - Publicada la versión `mi-negocio-v2-15`, build `78-20261215-0523` (curl verificado). Sin cambios de código; solo subida de versión. Datos del martes en el repo privado.
+
+## 16-dic (prompt 86): Analítica de prospección, fase 1
+- Etiqueta de regreso `antes-86`. Build `86-20261216-1218`, caché `mi-negocio-v2-16` (curl verificado en el enlace real).
+- Pantalla nueva **Analítica** (solo lectura): se entra desde la tarjeta «Analítica» en Prospectos o desde Ajustes. La pestaña Prospectos queda iluminada; deslizar a la derecha vuelve.
+- Bloques: embudo (enviados, respondieron, con interés, vista previa, clientes), qué hacer hoy (solo nichos con 10 o más enviados), por nicho o familia (ordenable), por línea, por zona (estado o ciudad), por tanda y por día con tendencia, por texto del mensaje (portafolio y trabajo que se muestra) y por fuente. Períodos: últimos 30 días, desde la tanda 20 (por defecto) y todo. Cada cifra abre la lista de prospectos.
+- Cómo calcula: el historial del teléfono solo guarda teléfono y fecha, así que la pantalla lee (sin aplicar nada) `tandas/`, `cambios/` e `inicial/datos-v3.json` del repo privado y los guarda en la caché `mi-negocio-analitica` por sha. Lógica pura en `js/logica/analitica.js` con pruebas en `test/analitica.test.js` (31/31). Prueba con datos reales en `test/datos-reales/analitica-real.mjs` (ignorada por git).
+- Verificado con el respaldo real: 1.291 del historial + 48 vivos escritos = 1.339 = 1.325 enviados + 14 que la app marcó como enviados pero, según las notas, nunca se enviaron (salen aparte en «De dónde salen los números").
+- Hallazgo: la última respuesta anotada es del 6-nov. La pantalla lo avisa.
+- Capturas a 390 px en `shots/a86-*.png` (ignoradas por git).
+
+### Fase 2 (propuesta, sin aplicar)
+1. Al cerrar un prospecto (`aHistorial`), guardar también `tandaId`, `nicho`, `linea`, `zona`, `etapa` final y `respondio` en la fila del historial. Campos opcionales: lo viejo sigue igual. Así las respuestas marcadas en la app no se pierden al cerrar.
+2. Guardar la hora del envío (`escritoHora`) en `marcarEscrito`.
+3. Etapa «Vista previa enviada» en la hoja de estado y en la op `etapa` de `cambios/`, con su fecha.
+4. Copiar `fuente` y `version` (del mensaje) de cada prospecto de la tanda en `prepararTanda`; hoy los descarta. Claude los pone al armar la tanda.
