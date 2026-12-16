@@ -25,6 +25,7 @@ export function hojaAjustes(alSincronizar) {
         <label class="f">Token<input name="token" type="password" autocomplete="off" placeholder="github_pat_..." required></label>
         <button class="btn dark full" type="submit" style="margin-top:6px">Conectar</button>
       </form>`}
+    <button type="button" class="btn light full" data-ir="analitica" style="margin-top:16px">Ver la analítica de prospectos</button>
     ${archivados()}
     <p class="note">Mi Negocio ${VERSION_APP} · tus datos viven solo en este teléfono</p>`);
   $('#a-form', cuerpo)?.addEventListener('submit', async e => {

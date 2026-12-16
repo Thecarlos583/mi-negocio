@@ -12,8 +12,10 @@ import { pintarProspectos } from './ui/prospectos.js';
 import { pintarMetas, revisarEscalon } from './ui/metas.js';
 import { hojaAjustes } from './ui/ajustes.js';
 import { pintarFinanzas } from './ui/finanzas.js';
+import { pintarAnalitica } from './ui/analitica.js';
 
-const VISTAS = { inicio: pintarInicio, clientes: pintarClientes, prospectos: pintarProspectos, metas: pintarMetas, finanzas: pintarFinanzas };
+const VISTAS = { inicio: pintarInicio, clientes: pintarClientes, prospectos: pintarProspectos, metas: pintarMetas, finanzas: pintarFinanzas, analitica: pintarAnalitica };
+const PESTANA = { analitica: 'prospectos' };   // pantallas sin botón propio abajo: se ilumina la pestaña de la que salen
 let actual = null;
 
 export function ir(v, { animar = true } = {}) {
@@ -21,8 +23,8 @@ export function ir(v, { animar = true } = {}) {
   const cambio = v !== actual;
   actual = v;
   $$('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
-  $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  moverPildora(v);
+  $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (PESTANA[v] || v)));
+  moverPildora(PESTANA[v] || v);
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   const el = $('#v-' + v), y = scrollY;
   VISTAS[v](el);
@@ -49,7 +51,7 @@ function moverPildora(v) {
   pildora.style.setProperty('--w', b.offsetWidth + 'px');
   pildora.style.setProperty('--x', b.offsetLeft + 'px');
 }
-addEventListener('resize', () => actual && moverPildora(actual));
+addEventListener('resize', () => actual && moverPildora(PESTANA[actual] || actual));
 const arrastre = { activo: false, movio: false, x0: 0 };
 nav.addEventListener('pointerdown', e => { arrastre.activo = true; arrastre.movio = false; arrastre.x0 = e.clientX; });
 nav.addEventListener('pointermove', e => {
@@ -68,7 +70,7 @@ const soltar = e => {
   let mejor = actual, d = Infinity;
   $$('.nav button').forEach(b => { const c = Math.abs(b.offsetLeft + b.offsetWidth / 2 - x); if (c < d) { d = c; mejor = b.dataset.v; } });
   cerrarHoja(true);
-  if (mejor !== actual) ir(mejor); else moverPildora(actual);
+  if (mejor !== actual) ir(mejor); else moverPildora(PESTANA[actual] || actual);
   setTimeout(() => { arrastre.movio = false; }, 50);
 };
 nav.addEventListener('pointerup', soltar);
@@ -85,11 +87,12 @@ $('.app').addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - toque.x, dy = e.changedTouches[0].clientY - toque.y, dt = Date.now() - toque.t;
   toque = null;
   if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6 || dt > 700 || document.querySelector('.hoja-fondo')) return;
+  if (PESTANA[actual]) { if (dx > 0) ir(PESTANA[actual]); return; }   // desde Analítica, deslizar a la derecha vuelve
   const i = ORDEN.indexOf(actual) + (dx < 0 ? 1 : -1);
   if (i >= 0 && i < ORDEN.length) ir(ORDEN[i]);
 }, { passive: true });
 document.addEventListener('click', e => {
-  const a = e.target.closest('[data-ir]'); if (a) { e.preventDefault(); ir(a.dataset.ir); return; }
+  const a = e.target.closest('[data-ir]'); if (a) { e.preventDefault(); cerrarHoja(true); ir(a.dataset.ir); return; }
   if (e.target.closest('#yo, [data-ajustes]')) hojaAjustes(alSincronizar);
 });
 

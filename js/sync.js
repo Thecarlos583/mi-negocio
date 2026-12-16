@@ -121,6 +121,63 @@ async function recibir() {
   return mensajes;
 }
 
+// ---------- Leer para la analítica (solo lectura) ----------
+// Trae tandas/, cambios/ e inicial/datos-v3.json tal como están en el repo, sin aplicarlos ni cambiar nada.
+// Cada archivo se guarda en la caché del teléfono por su versión (sha): la segunda vez casi no gasta datos.
+export const CACHE_ANALITICA = 'mi-negocio-analitica';
+const claveCache = f => `./analitica/${f.path}?sha=${f.sha}`;
+
+export async function leerParaAnalitica({ alAvanzar } = {}) {
+  const cache = 'caches' in self ? await caches.open(CACHE_ANALITICA) : null;
+  let archivos = null, error = '';
+  if (conectado()) {
+    try {
+      const [tandas, cambios, inicial] = await Promise.all(['tandas', 'cambios', 'inicial'].map(listar));
+      archivos = [...tandas, ...cambios, ...inicial.filter(f => f.name === 'datos-v3.json')];
+    } catch (e) { error = e.message; }
+  } else error = 'Falta conectar con Claude.';
+
+  // Sin conexión: lo que ya estaba guardado.
+  if (!archivos) {
+    if (!cache) return { tandas: [], cambios: [], v3: null, error, archivos: 0 };
+    archivos = (await cache.keys()).map(r => { const u = new URL(r.url); return { path: u.pathname.split('/analitica/')[1], sha: u.searchParams.get('sha'), _req: r }; }).filter(f => f.path);
+  }
+  const textos = new Map();
+  const pendientes = [];
+  for (const f of archivos) {
+    const guardado = cache && await cache.match(f._req || claveCache(f));
+    if (guardado) textos.set(f.path, await guardado.text()); else if (!f._req) pendientes.push(f);
+  }
+  // De 6 en 6 para no ahogar la conexión del teléfono.
+  for (let i = 0; i < pendientes.length; i += 6) {
+    await Promise.all(pendientes.slice(i, i + 6).map(async f => {
+      try {
+        const res = await api(`/contents/${f.path}`, { raw: true });
+        if (!res.ok) { error ||= explicar(res.status); return; }
+        const texto = await res.text();
+        textos.set(f.path, texto);
+        await cache?.put(claveCache(f), new Response(texto, { headers: { 'Content-Type': 'application/json' } }));
+      } catch (e) { error ||= e.message; }
+    }));
+    alAvanzar?.(Math.min(i + 6, pendientes.length), pendientes.length);
+  }
+  // Las versiones viejas de un archivo ya no sirven.
+  if (cache && !archivos.some(f => f._req)) {
+    const vigentes = new Set(archivos.map(f => new URL(claveCache(f), location.href).href));
+    for (const r of await cache.keys()) if (!vigentes.has(r.url)) await cache.delete(r);
+  }
+  const salida = { tandas: [], cambios: [], v3: null, error, archivos: textos.size };
+  for (const [path, texto] of textos) {
+    try {
+      const obj = JSON.parse(texto);
+      if (path.startsWith('tandas/')) salida.tandas.push({ path, obj });
+      else if (path.startsWith('cambios/')) salida.cambios.push({ path, obj });
+      else if (path.endsWith('datos-v3.json')) salida.v3 = obj;
+    } catch {}
+  }
+  return salida;
+}
+
 // ---------- Enviar ----------
 async function subir(ruta, texto, mensaje) {
   const cuerpo = { message: mensaje, content: aBase64(texto) };

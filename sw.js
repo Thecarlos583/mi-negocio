@@ -1,11 +1,12 @@
 // Guarda la app completa para que abra sin internet.
 // Al cambiar cualquier archivo, sube VERSION y agrega los archivos nuevos a ARCHIVOS.
-const VERSION = 'mi-negocio-v2-15';
+const VERSION = 'mi-negocio-v2-16';
 const ARCHIVOS = [
   './', './index.html', './manifest.json', './css/app.css', './fonts/manrope.woff2',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/inicio-828x1792.png',
   './js/app.js',
   './js/datos.js',
+  './js/logica/analitica.js',
   './js/logica/cambios.js',
   './js/logica/cobros.js',
   './js/logica/finanzas.js',
@@ -17,6 +18,7 @@ const ARCHIVOS = [
   './js/tasa.js',
   './js/telefono.js',
   './js/ui/ajustes.js',
+  './js/ui/analitica.js',
   './js/ui/clientes.js',
   './js/ui/comun.js',
   './js/ui/finanzas.js',
@@ -35,7 +37,7 @@ self.addEventListener('install', e => {
 self.addEventListener('message', e => { if (e.data === 'saltar') self.skipWaiting(); });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== 'mi-negocio-foto').map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== 'mi-negocio-foto' && k !== 'mi-negocio-analitica').map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 // Las páginas (HTML) se piden primero a la red, para que siempre llegue la versión nueva; sin internet, la guardada.

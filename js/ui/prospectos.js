@@ -39,6 +39,11 @@ export function pintarProspectos(el) {
       <div class="small" style="margin-top:10px">Cada vez que alguien no responde, se suma aquí solo.</div>
     </div>
 
+    <button type="button" class="card glass ir-analitica" data-ir="analitica">
+      <span class="grow"><span class="name">Analítica</span><span class="small">Qué nichos, mensajes y tandas responden</span></span>
+      <span class="flecha" aria-hidden="true">›</span>
+    </button>
+
     <div class="card glass">
       <div class="sec"><h3>Tanda de hoy</h3><span class="chip gray">${r.hoy.total ? `${r.hoy.escritos} de ${r.hoy.total} escritos` : 'Sin tanda'}</span></div>
       ${tanda.map(p => `<div class="item" data-p="${esc(p.id)}">
