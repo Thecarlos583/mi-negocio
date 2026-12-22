@@ -1,6 +1,7 @@
 // Cambios que deja Claude en cambios/*.json (formato del LEEME del repo privado). Funciones puras sobre el estado.
 import { normalizarTelefono, normalizarNombre } from '../telefono.js';
 import { cambiarEtapa, RESPONDIERON, SERVICIO_DE_LINEA, dondeEsta } from './prospectos.js';
+import { completar } from './oportunidad.js';
 import * as C from './cobros.js';
 import { uid, montoOK } from '../util.js';
 
@@ -123,6 +124,12 @@ export function aplicarCambios(s, obj, hoy, tasa) {
         if (p.escrito) continue;
         p.mensaje = String(x.mensaje || p.mensaje);
         avisos.push(`Mensaje nuevo: ${p.negocio}`);
+      } else if (x.op === 'datos') {
+        // Completa la ficha de un prospecto que ya existe (web, Instagram, diagnóstico...) sin crear otro ni tocar su estado.
+        const p = buscarProspecto(s, x), t = normalizarTelefono(x.telefono);
+        if (!p && t && s.historial.some(h => h.telefono === t)) continue;   // ya cerrado: el dato queda en el repo
+        if (!p) { errores.push(`No encontré a ${x.negocio || x.telefono}`); continue; }
+        if (completar(p, x, { reemplazar: x.reemplazar === true }).length) avisos.push(`${p.negocio}: ficha al día`);
       } else if (x.op === 'escrito') {
         // Marca como escrito a alguien al que ya se le escribió (por ejemplo, ayer) sin contarlo como respuesta.
         const p = buscarProspecto(s, x);

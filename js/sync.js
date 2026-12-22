@@ -4,7 +4,7 @@
 // Cada archivo se aplica una sola vez por versión (sha).
 import { s, guardar, alCambiar } from './datos.js';
 import { hoyISO } from './util.js';
-import { validarTanda, prepararTanda, aplicarTanda, mantener } from './logica/prospectos.js';
+import { validarTanda, prepararTanda, aplicarTanda, completarTanda, mantener } from './logica/prospectos.js';
 import { validarCambios, aplicarCambios } from './logica/cambios.js';
 import { validarArranque, aplicarArranque, construirEstado, construirRespaldo, restaurarFinanzas, huella, sinHora, aBase64 } from './logica/nube.js';
 
@@ -71,7 +71,7 @@ export function aplicarTexto(carpeta, texto, archivo = '') {
     const err = validarTanda(obj); if (err) throw new Error(err);
     const prep = prepararTanda(s, obj, { archivo });
     const n = aplicarTanda(s, prep);
-    if (!prep.tanda) return '';
+    if (!prep.tanda) { const c = archivo ? completarTanda(s, obj, archivo) : 0; return c ? `Fichas al día: ${plural(c, 'negocio', 'negocios')}` : ''; }
     return `Llegaron ${plural(n, 'negocio nuevo', 'negocios nuevos')} (${prep.tanda.nombre})${prep.repetidos.length ? `, ${prep.repetidos.length} ya los tenías` : ''}`;
   }
   if (carpeta === 'migraciones') {
@@ -104,6 +104,8 @@ async function revisarRespaldo(c, mensajes) {
 async function recibir() {
   const c = config(), mensajes = [];
   c.aplicados ||= {};
+  // Una sola vez: si una tanda llegó cuando la app todavía no guardaba la ficha, se vuelve a leer para completarla (no repite a nadie).
+  if (!c.fichas) { for (const k of Object.keys(c.aplicados)) if (k >= 'tandas/2026-12-22') delete c.aplicados[k]; c.fichas = hoyISO(); }
   await revisarRespaldo(c, mensajes);
   for (const carpeta of ['inicial', 'tandas', 'cambios', 'aprendizajes', 'migraciones']) {
     for (const f of await listar(carpeta)) {

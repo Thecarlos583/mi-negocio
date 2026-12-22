@@ -6,7 +6,7 @@ export const $ = (s, r = document) => r.querySelector(s);
 // WhatsApp se abre en el mismo toque (si se espera algo antes, el iPhone lo bloquea).
 export const abrirWhatsApp = url => window.open(url, '_blank', 'noopener');
 
-const ICONO_NICHO = [[/posada|chalet|caba|hotel/i, '🏡'], [/tour|guía|sender/i, '🥾'], [/evento|quinta|granja/i, '🎉'], [/uña|nail/i, '💅'],
+const ICONO_NICHO = [[/hotel|resort|complejo tur/i, '🏨'], [/posada|chalet|caba|hosped/i, '🏡'], [/tour|guía|sender/i, '🥾'], [/evento|quinta|granja/i, '🎉'], [/uña|nail/i, '💅'],
   [/belleza|salon|estil|spa/i, '💇'], [/pressure|lavado/i, '🧽'], [/detail|carro|auto/i, '🚗'], [/fiesta|party|alquiler/i, '🎪'], [/fisio/i, '🩺'],
   [/agro|distrib/i, '🌾'], [/comida|bakery|restaur|charcut/i, '🥐']];
 const ICONO_LINEA = { 'Páginas': '🌐', 'Sistemas': '📊', 'Afuera': '✈️', 'Asistentes': '💬' };

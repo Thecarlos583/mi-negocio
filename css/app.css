@@ -263,3 +263,19 @@ h1 { font-size: 27px; font-weight: 700; letter-spacing: -.6px; margin: 22px 4px 
 .origen summary::before { content: '▸ '; }
 .origen[open] summary::before { content: '▾ '; }
 .origen p { margin-top: 8px; line-height: 1.5; }
+
+/* Ficha comercial del prospecto: oportunidad, calificación y por qué escribirle */
+.chip.azul { background: rgba(58, 110, 184, .15); color: #234f8d; }
+.etiquetas { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.enlaces { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.enlaces .btn { min-height: 40px; }
+.dato { padding: 9px 0; border-top: 1px solid var(--line); }
+.dato span { font-size: 11px; font-weight: 700; color: var(--ink2); }
+.dato p { font-size: 13px; line-height: 1.45; margin: 2px 0 0; overflow-wrap: anywhere; }
+.etiquetas + .dato, .enlaces + .dato { margin-top: 8px; }
+.nota-ficha { border-top-color: var(--line); }
+.nota-ficha p { font-size: 12px; line-height: 1.5; color: var(--ink2); margin: 8px 0 0; overflow-wrap: anywhere; }
+.filtros { display: flex; gap: 6px; overflow-x: auto; margin: 2px -16px 8px; padding: 2px 16px; scrollbar-width: none; }
+.filtros::-webkit-scrollbar { display: none; }
+.filtros button { flex: none; border: 1px solid var(--line); background: rgba(255, 255, 255, .45); border-radius: 999px; padding: 9px 12px; font: 700 12px Manrope, system-ui, sans-serif; color: var(--ink2); cursor: pointer; }
+.filtros button.on { background: #1b1712; color: #fff; }

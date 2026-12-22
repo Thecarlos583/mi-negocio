@@ -2,11 +2,36 @@
 import { s, guardar } from '../datos.js';
 import { hoyISO, fechaCorta, difDias } from '../util.js';
 import * as P from '../logica/prospectos.js';
+import * as O from '../logica/oportunidad.js';
 import { aplicarTexto } from '../sync.js';
 import { formCliente } from './clientes.js';
 import { $, $$, esc, abrirHoja, cerrarHoja, aviso, abrirWhatsApp, iconoProspecto, ordinal, plural } from './comun.js';
 
 const CHIP_ETAPA = { 'Respondió': 'amb', 'Interesado': '', 'Llamada agendada': '', 'Por pagar': 'amb', 'No por ahora': 'gray' };
+const CHIP_OPORTUNIDAD = { [O.WEB_NUEVA]: '', [O.REDISENO]: 'amb', [O.WEB_SISTEMA]: 'azul', [O.SISTEMA]: 'azul' };
+let filtro = '';   // oportunidad elegida en la tanda de hoy ('' = todas)
+const VERBO = { WhatsApp: 'Escribir', Correo: 'Correo', Llamada: 'Llamar' };
+const botonContacto = p => VERBO[O.enlaceContacto(p, '').tipo];
+
+// Etiquetas de oportunidad y calificación (también para los de antes, deducidas).
+function etiquetas(p) {
+  const o = O.oportunidadDe(p), c = O.calificacionDe(p);
+  return `${o ? `<span class="chip ${CHIP_OPORTUNIDAD[o]}">${esc(O.NOMBRE[o])}</span>` : ''}${c ? `<span class="chip gray" title="${esc(O.CALIFICACION[c])}">${esc(c)}</span>` : ''}`;
+}
+
+// La ficha comercial dentro de la hoja: por qué vale la pena escribirle y qué necesita.
+function fichaHtml(p) {
+  const ig = O.instagramDe(p), web = O.urlWeb(p.web), correo = O.correoOK(p.correo);
+  const dato = (t, v) => (v ? `<div class="dato"><span>${t}</span><p>${esc(v)}</p></div>` : '');
+  const enlaces = [web && `<a class="btn light chico" href="${esc(web)}" target="_blank" rel="noopener noreferrer">Ver su página</a>`,
+    ig && `<a class="btn light chico" href="https://www.instagram.com/${esc(ig)}/" target="_blank" rel="noopener noreferrer">Instagram</a>`,
+    correo && `<a class="btn light chico" href="mailto:${esc(correo)}">Correo</a>`].filter(Boolean).join('');
+  const datos = [dato('Problema', p.problema), dato('Su página hoy', p.diagnostico), dato('Qué podría necesitar', p.servicio),
+    dato('Sistemas por conversar', (p.sistemas || []).join(' · ')), dato('Contacto', p.contacto), dato('Dirección', p.direccion), dato('Fuente', p.fuente)].join('');
+  return `<div class="etiquetas">${etiquetas(p)}${p.categoria ? `<span class="chip gray">${esc(p.categoria)}</span>` : ''}</div>
+    ${enlaces ? `<div class="enlaces">${enlaces}</div>` : ''}${datos}
+    ${p.nota ? (datos ? `<details class="reservas nota-ficha"><summary>Nota</summary><p>${esc(p.nota)}</p></details>` : dato('Nota', p.nota)) : ''}`;
+}
 const buscar = id => s.prospectos.find(p => p.id === id);
 
 function cuandoPaso(f, hoy) {
@@ -15,9 +40,23 @@ function cuandoPaso(f, hoy) {
   return d === 0 ? 'hoy' : d === 1 ? 'mañana' : d > 0 ? fechaCorta(f) : `atrasado desde el ${fechaCorta(f)}`;
 }
 
+let vista = null;
+function repintarProspectos() {
+  if (!vista?.classList.contains('on')) return;
+  const y = scrollY;
+  pintarProspectos(vista);
+  vista.querySelectorAll('.card, h1, .sub').forEach(c => { c.style.animation = 'none'; });
+  vista.querySelectorAll('[data-h]').forEach(i => { i.style.transition = 'none'; i.style.height = i.dataset.h + '%'; });
+  window.scrollTo({ top: y });
+}
+
 export function pintarProspectos(el) {
+  vista = el;
   const hoy = hoyISO(), r = P.recorrido(s, hoy);
   const tanda = P.tandaDeHoy(s, hoy), reservas = P.reservasDeHoy(s, hoy);
+  const tipos = O.contar(tanda);
+  if (filtro && !tipos.some(([o]) => o === filtro)) filtro = '';
+  const verTanda = filtro ? tanda.filter(p => O.oportunidadDe(p) === filtro) : tanda;
   const segs = P.seguimientosDeHoy(s, hoy), resp = P.respondieron(s);
   const max = Math.max(1, ...r.semanas.map(x => x.total)), min = Math.min(...r.semanas.map(x => x.total));
   const alto = t => 18 + ((t - min) / Math.max(1, max - min)) * 82;
@@ -46,15 +85,17 @@ export function pintarProspectos(el) {
 
     <div class="card glass">
       <div class="sec"><h3>Tanda de hoy</h3><span class="chip gray">${r.hoy.total ? `${r.hoy.escritos} de ${r.hoy.total} escritos` : 'Sin tanda'}</span></div>
-      ${tanda.map(p => `<div class="item" data-p="${esc(p.id)}">
+      ${tipos.length > 1 ? `<div class="filtros" role="group" aria-label="Filtrar por oportunidad">${[['', tanda.length], ...tipos].map(([o, n]) =>
+        `<button type="button" data-filtro="${esc(o)}" class="${o === filtro ? 'on' : ''}" aria-pressed="${o === filtro}">${esc(O.NOMBRE[o] || 'Todos')} ${n}</button>`).join('')}</div>` : ''}
+      ${verTanda.map(p => `<div class="item" data-p="${esc(p.id)}">
         <div class="ic">${iconoProspecto(p)}</div>
-        <div class="grow" data-estado="${esc(p.id)}"><div class="name">${esc(p.negocio)}</div><div class="small">${esc([p.linea, p.zona].filter(Boolean).join(' · '))}</div></div>
-        <button class="btn wa" data-escribir="${esc(p.id)}">Escribir</button></div>`).join('')}
+        <div class="grow" data-estado="${esc(p.id)}"><div class="name">${esc(p.negocio)}</div><div class="small">${esc([p.categoria || p.nicho || p.linea, p.zona].filter(Boolean).join(' · '))}</div><div class="etiquetas">${etiquetas(p)}</div></div>
+        <button class="btn wa" data-escribir="${esc(p.id)}">${botonContacto(p)}</button></div>`).join('')}
       ${!tanda.length ? `<p class="vacio">${r.hoy.total ? '¡Listo! Escribiste toda la tanda de hoy.' : 'Todavía no llega la tanda de hoy. La arma Claude en el chat y aparece aquí sola.'}</p>` : ''}
       ${reservas.length ? `<details class="reservas"><summary>Reservas (${reservas.length})</summary>${reservas.map(p => `<div class="item">
         <div class="ic">${iconoProspecto(p)}</div><div class="grow" data-estado="${esc(p.id)}"><div class="name">${esc(p.negocio)}</div><div class="small">${esc(p.linea)} · reserva</div></div>
-        <button class="btn wa" data-escribir="${esc(p.id)}">Escribir</button></div>`).join('')}</details>` : ''}
-      ${tanda.length ? '<p class="note">Al tocar Escribir se abre WhatsApp con el mensaje listo</p>' : ''}
+        <button class="btn wa" data-escribir="${esc(p.id)}">${botonContacto(p)}</button></div>`).join('')}</details>` : ''}
+      ${tanda.length ? '<p class="note">Al tocar Escribir se abre WhatsApp con el mensaje listo. Toca el nombre para ver por qué escribirle</p>' : ''}
     </div>
 
     <div class="card glass">
@@ -82,10 +123,16 @@ export function pintarProspectos(el) {
 }
 
 // ---------- Acciones ----------
+// WhatsApp igual que siempre; correo y llamada (hoteles sin celular) los abre el propio teléfono.
+function contactar(p, mensaje) {
+  const c = O.enlaceContacto(p, mensaje);
+  if (c.tipo === 'WhatsApp') abrirWhatsApp(c.url); else location.href = c.url;
+}
+
 async function escribir(id) {
   const p = buscar(id), hoy = hoyISO();
   if (!p) return;
-  abrirWhatsApp(P.linkWhatsApp(p.telefono, p.mensaje || 'Hola, buenas. Me llamo Carlos.'));
+  contactar(p, p.mensaje || 'Hola, buenas. Me llamo Carlos.');
   P.marcarEscrito(s, p, hoy);
   if (P.tandaDeHoy(s, hoy).length === 0 && P.avanceDeHoy(s, hoy).total) aviso('¡Tanda de hoy completa! Se pintó tu día en Metas.');
   await guardar();
@@ -95,7 +142,7 @@ async function seguir(id) {
   const p = buscar(id), hoy = hoyISO();
   if (!p) return;
   const n = (p.seguimientos || []).length + 1;
-  abrirWhatsApp(P.linkWhatsApp(p.telefono, P.mensajeSeguimiento(p, n)));
+  contactar(p, P.mensajeSeguimiento(p, n));
   P.marcarSeguimiento(p, hoy);
   await guardar();
 }
@@ -130,12 +177,14 @@ function hojaEstado(id) {
   let elegido = P.RESPONDIERON.includes(p.etapa) ? p.etapa : '';
   const cuerpo = abrirHoja(`
     <div class="sec"><h3>${esc(p.negocio)}</h3><button class="link" data-cerrar>Cerrar</button></div>
-    <div class="small" style="margin:-4px 0 10px">${esc([p.tanda, p.zona, p.escrito ? `escrito el ${fechaCorta(p.escrito)}` : 'sin escribir'].filter(Boolean).join(' · '))}. ¿En qué quedó?</div>
+    <div class="small" style="margin:-4px 0 10px">${esc([p.tanda, p.zona, p.escrito ? `escrito el ${fechaCorta(p.escrito)}` : 'sin escribir'].filter(Boolean).join(' · '))}.</div>
+    ${fichaHtml(p)}
+    <div class="lbl" style="margin:14px 0 8px">¿En qué quedó?</div>
     <div class="opts">${P.ETAPAS_HOJA.map(([e, t]) => `<button type="button" data-etapa="${e}" class="${e === elegido ? 'on' : ''}">${t}</button>`).join('')}</div>
     <label class="f">Próximo paso<input id="h-paso" value="${esc(p.proximoPaso || '')}" placeholder="Mandarle la demostración"></label>
     <label class="f">Fecha<input id="h-fecha" type="date" value="${esc(p.proximaFecha || '')}"></label>
     <button class="btn dark full" id="h-guardar" style="margin-top:6px">Guardar</button>
-    ${p.telefono ? `<button class="btn light full" id="h-wa" style="margin-top:8px">Abrir WhatsApp</button>` : ''}`);
+    ${p.telefono && O.enlaceContacto(p, '').tipo === 'WhatsApp' ? `<button class="btn light full" id="h-wa" style="margin-top:8px">Abrir WhatsApp</button>` : ''}`);
   cuerpo.addEventListener('click', async e => {
     const b = e.target.closest('[data-etapa]');
     if (b) { elegido = b.dataset.etapa; $$('[data-etapa]', cuerpo).forEach(x => x.classList.toggle('on', x === b)); return; }
@@ -178,6 +227,7 @@ function hojaPegar() {
 
 document.addEventListener('click', e => {
   const t = e.target;
+  const fi = t.closest('[data-filtro]'); if (fi) { filtro = fi.dataset.filtro; repintarProspectos(); return; }
   const w = t.closest('[data-escribir]'); if (w) { escribir(w.dataset.escribir); return; }
   const sg = t.closest('[data-seguir]'); if (sg) { seguir(sg.dataset.seguir); return; }
   const mu = t.closest('[data-muerto]'); if (mu) { darPorMuerto(mu.dataset.muerto); return; }

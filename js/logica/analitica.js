@@ -4,6 +4,7 @@
 // Las respuestas salen de la etapa de los vivos, de los cambios que anota Claude y del archivo viejo.
 import { normalizarTelefono, normalizarNombre } from '../telefono.js';
 import { sumarDias, difDias } from '../util.js';
+import { oportunidadDe, calificacionDe, NOMBRE } from './oportunidad.js';
 
 export const MINIMO = 10;                  // enviados mínimos para sacar conclusiones de un grupo
 export const INICIO_TANDAS = '2026-10-23'; // tanda 20: lo anterior es el archivo viejo
@@ -23,7 +24,7 @@ export const claveNicho = n => quitarTildes(n).toLowerCase().replace(/[^a-z0-9()
 const FAMILIAS = [
   ['Turismo y hospedaje', /vacacional|apartamento vacacional/],
   ['Eventos y fiestas', /evento|boda|fiesta|salon|globo|pinata|manteler|decoracion/],
-  ['Turismo y hospedaje', /posada|hotel|caba|glamping|lodge|hato|campament|finca|quinta|casa|piscina|pasad|recreacional|tour|agencia|traslado|nautic|buceo|carro|agroturis/],
+  ['Turismo y hospedaje', /posada|hotel|caba|glamping|lodge|hato|campament|finca|quinta|casa|piscina|pasad|recreacional|tour|agencia|traslado|nautic|buceo|carro|agroturis|resort|complejo turist|hospedaje|alojamiento/],
   ['Distribuidoras', /distribuid|agropecuar|ferreter|carnicer/],
   ['Reposterías', /reposter|pasteler|panader/],
   ['Inmobiliarias', /inmobili/],
@@ -100,6 +101,8 @@ export function fuenteDe(nota) {
   return 'Sin dato';
 }
 
+const fuenteCorta = f => (/instagram/i.test(f || '') ? 'Instagram' : /google|maps/i.test(f || '') ? 'Google' : f ? 'Otra' : '');
+
 // ---------- Armar los envíos ----------
 const fechaArchivo = path => (String(path).split('/').pop().match(/^\d{4}-\d{2}-\d{2}/) || [''])[0];
 
@@ -174,7 +177,8 @@ function ficha(e, base, { vivo, fila, v3, etapas, mensajes }) {
     negocio: b.negocio || '', nicho: b.nicho || '', familia: b.nicho ? familiaDe(b.nicho) : 'Sin datos',
     linea: b.linea || '', estado: base ? zona.estado : 'Sin datos', ciudad: base ? zona.ciudad : 'Sin datos', zona: b.zona || '',
     tanda: vivo?.tanda || fila?.tanda || v3?.tanda || '', tandaFecha: vivo?.tandaFecha || fila?.tandaFecha || '',
-    portafolio: v.portafolio, ejemplo: v.ejemplo, fuente: base ? fuenteDe(b.nota) : 'Sin datos',
+    portafolio: v.portafolio, ejemplo: v.ejemplo, fuente: base ? fuenteCorta(b.fuente) || fuenteDe(b.nota) : 'Sin datos',
+    oportunidad: base ? NOMBRE[oportunidadDe(b)] || 'Sin dato' : 'Sin datos', calificacion: base ? calificacionDe(b) || 'Sin calificar' : 'Sin datos',
     resp, interes, vista: VISTA.test(textoEtapas), cliente: nombres.has('Cliente'), fechaResp,
     etapaFinal: etapaTexto(nombres, vivo), vivo: !!vivo,
     otrosNombres: [...new Set(etapas.map(x => x.negocio).filter(Boolean))],

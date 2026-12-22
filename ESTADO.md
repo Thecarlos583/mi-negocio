@@ -1,5 +1,5 @@
 # ESTADO de mi-negocio
-Actualizado: 21-dic-2026 (prompt 96, build 96-20261221-2359, caché v2-18).
+Actualizado: 22-dic-2026 (hoteles y rediseño, build hoteles-20261222-0016, caché v2-19).
 
 ## Qué es
 **Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2.1, estilo vidrio, pestañas Inicio, Clientes, Prospectos, Metas y Finanzas).
@@ -57,3 +57,11 @@ Actualizado: 21-dic-2026 (prompt 96, build 96-20261221-2359, caché v2-18).
 - Etiqueta de regreso `antes-96`. Build `96-20261221-2359`, caché `mi-negocio-v2-18`.
 - Único cambio de código: en `tandas/` del repo privado solo se aplican y se leen los `AAAA-MM-DD-N.json` (`js/sync.js`, `listar`), porque ahí también vive `revisados-96.json`. 31/31 pruebas.
 - Verificado a 390 px con la app publicada (Chrome sin ventana, fecha simulada 22-dic): «Tanda de hoy» con 15, botón de WhatsApp con el texto correcto en 3.
+
+## 22-dic: oportunidades (web nueva, rediseño, web + sistema, sistema)
+- Etiqueta de regreso `antes-hoteles`. Build `hoteles-20261222-0016`, caché `mi-negocio-v2-19`. Pruebas 38/38.
+- `js/logica/oportunidad.js` (nuevo, puro): ficha comercial opcional de cada prospecto. Los de antes no se tocan: su oportunidad, calificación e Instagram se deducen al mostrarlos.
+- Prospectos: etiquetas y filtro por oportunidad en «Tanda de hoy»; al tocar el nombre se ve la ficha (problema, su página hoy, qué necesita, contacto, enlaces y la nota, que antes no se veía). Botón Correo o Llamar si el hotel no tiene celular.
+- Analítica: tarjeta «Por oportunidad» y por calificación. Con lo ya enviado desde la tanda 20: web nueva 25 de 690 (3,6%), rediseño 1 de 102 (1%).
+- Op `datos` en `cambios/` y completar fichas al releer una tanda: solo llenan lo vacío, no duplican ni cambian etapas.
+- Una sola vez, la app vuelve a leer las tandas desde el 22-12 por si llegaron con la versión vieja.

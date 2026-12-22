@@ -1,5 +1,6 @@
 // Lo que la app le deja a Claude en el repo privado y el arranque de la v2. Funciones puras.
 import { todosLosTelefonos, tandaDeHoy, seguimientosDeHoy, respondieron, recorrido } from './prospectos.js';
+import { CAMPOS } from './oportunidad.js';
 import * as C from './cobros.js';
 import { metaActiva } from './metas.js';
 
@@ -31,6 +32,7 @@ export function construirEstado(s, hoy, ahora) {
     vivos: s.prospectos.filter(p => p.escrito).map(p => ({
       negocio: p.negocio, telefono: p.telefono, linea: p.linea, nicho: p.nicho, zona: p.zona, etapa: p.etapa, tanda: p.tanda,
       escrito: p.escrito, seguimientos: p.seguimientos, proximoPaso: p.proximoPaso || '', proximaFecha: p.proximaFecha || '', nota: p.nota || '',
+      ...Object.fromEntries(CAMPOS.filter(k => p[k]).map(k => [k, p[k]])),
     })),
     respondieron: respondieron(s).map(p => p.negocio),
     tandas: s.tandas.slice(-6).map(t => ({ nombre: t.nombre, fecha: t.fecha, total: t.total })),

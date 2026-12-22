@@ -169,6 +169,14 @@ export function pintarAnalitica(el, { cargar: debeCargar = true } = {}) {
     </div>
 
     <div class="card glass">
+      <div class="sec"><h3>Por oportunidad</h3></div>
+      ${tabla('oportunidad', A.agrupar(envios, 'oportunidad'), { titulo: 'Oportunidad', limite: 6 })}
+      <div class="lbl" style="margin-top:14px">Según la calificación que le pusimos</div>
+      ${tabla('calificacion', A.agrupar(envios, 'calificacion'), { titulo: 'Calificación', limite: 5 })}
+      <p class="note">Los de antes del 22 dic no traían este dato: la oportunidad se deduce de su línea (Páginas, Sistemas, Afuera o «mejora»).</p>
+    </div>
+
+    <div class="card glass">
       <div class="sec"><h3>Por línea</h3></div>
       ${tabla('linea', A.agrupar(envios, x => x.linea || (x.origen === 'sin datos' ? 'Sin datos' : 'Sin línea')), { titulo: 'Línea', limite: 6 })}
     </div>

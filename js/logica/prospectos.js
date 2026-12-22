@@ -2,6 +2,7 @@
 // { prospectos, historial, clientes, tandas, meta }. Un teléfono existe una sola vez en toda la app.
 import { sumarDias, difDias } from '../util.js';
 import { normalizarTelefono } from '../telefono.js';
+import { fichaDe, completar } from './oportunidad.js';
 
 export const DIAS_SEGUIMIENTO = [3, 7];
 export const DIAS_CIERRE = 10;          // con los 2 seguimientos hechos y sin respuesta
@@ -54,7 +55,7 @@ export function prepararTanda(s, obj, { archivo = '' } = {}) {
       linea: x.linea || '', nicho: x.nicho || '', zona: x.zona || '', pais: x.pais || '', google: x.google || '', nota: x.nota || '',
       mensaje: x.mensaje || '', canal: x.canal || 'WhatsApp', reserva: x.reserva === true,
       tanda: nombre, tandaId: id, tandaFecha: obj.fecha, orden: nuevos.length, etapa: 'Por escribir', escrito: '', seguimientos: [],
-      proximoPaso: '', proximaFecha: '',
+      proximoPaso: '', proximaFecha: '', ...fichaDe(x),
     });
   }
   return { tanda: { id, nombre, nombreBase, fecha: obj.fecha, total: nuevos.length }, nuevos, repetidos };
@@ -65,6 +66,17 @@ export function aplicarTanda(s, prep) {
   s.tandas.push(prep.tanda);
   s.prospectos.push(...prep.nuevos);
   return prep.nuevos.length;
+}
+
+// La tanda ya estaba cargada y su archivo trae la ficha (oportunidad, web, diagnóstico...): llena lo que falta en los
+// que ya existen, por teléfono. No agrega ni quita a nadie y no toca etapas, mensajes ni fechas.
+export function completarTanda(s, obj, archivo) {
+  let n = 0;
+  for (const x of obj.prospectos) {
+    const t = normalizarTelefono(x.telefono), p = t && s.prospectos.find(y => y.telefono === t && y.tandaId === archivo);
+    if (p && completar(p, x).length) n++;
+  }
+  return n;
 }
 
 // ---------- Lo que se ve hoy ----------
