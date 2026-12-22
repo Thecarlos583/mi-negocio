@@ -1,5 +1,5 @@
 # ESTADO de mi-negocio
-Actualizado: 16-dic-2026 (prompt 86: pantalla Analítica, build 86-20261216-1218, caché v2-16).
+Actualizado: 21-dic-2026 (prompt 96, build 96-20261221-2359, caché v2-18).
 
 ## Qué es
 **Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2.1, estilo vidrio, pestañas Inicio, Clientes, Prospectos, Metas y Finanzas).
@@ -52,3 +52,8 @@ Actualizado: 16-dic-2026 (prompt 86: pantalla Analítica, build 86-20261216-1218
 2. Guardar la hora del envío (`escritoHora`) en `marcarEscrito`.
 3. Etapa «Vista previa enviada» en la hoja de estado y en la op `etapa` de `cambios/`, con su fecha.
 4. Copiar `fuente` y `version` (del mensaje) de cada prospecto de la tanda en `prepararTanda`; hoy los descarta. Claude los pone al armar la tanda.
+
+## 21-dic (prompt 96)
+- Etiqueta de regreso `antes-96`. Build `96-20261221-2359`, caché `mi-negocio-v2-18`.
+- Único cambio de código: en `tandas/` del repo privado solo se aplican y se leen los `AAAA-MM-DD-N.json` (`js/sync.js`, `listar`), porque ahí también vive `revisados-96.json`. 31/31 pruebas.
+- Verificado a 390 px con la app publicada (Chrome sin ventana, fecha simulada 22-dic): «Tanda de hoy» con 15, botón de WhatsApp con el texto correcto en 3.
