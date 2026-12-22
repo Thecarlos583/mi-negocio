@@ -1,5 +1,5 @@
 # ESTADO de mi-negocio
-Actualizado: 22-dic-2026 (hoteles y rediseño, build hoteles-20261222-0016, caché v2-19).
+Actualizado: 22-dic-2026 (tandas programadas para enero, build 96-20261222-1747, caché v2-20).
 
 ## Qué es
 **Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2.1, estilo vidrio, pestañas Inicio, Clientes, Prospectos, Metas y Finanzas).
@@ -65,3 +65,10 @@ Actualizado: 22-dic-2026 (hoteles y rediseño, build hoteles-20261222-0016, cach
 - Analítica: tarjeta «Por oportunidad» y por calificación. Con lo ya enviado desde la tanda 20: web nueva 25 de 690 (3,6%), rediseño 1 de 102 (1%).
 - Op `datos` en `cambios/` y completar fichas al releer una tanda: solo llenan lo vacío, no duplican ni cambian etapas.
 - Una sola vez, la app vuelve a leer las tandas desde el 22-12 por si llegaron con la versión vieja.
+
+## 22-dic (cierre del prompt 96: tandas de enero)
+- Etiqueta de regreso `antes-96-enero`. Build `96-20261222-1747`, caché `mi-negocio-v2-20`.
+- Ops nuevas en `cambios/`: `reprogramar` (`tanda`, `fecha`: mueve solo lo que no se ha escrito) y `plantilla` (`nombre`, `texto`: mensaje guardado para copiar).
+- Prospectos muestra «Programadas» (tandas con fecha futura, plegadas por día) y los mensajes guardados con botón Copiar.
+- La versión nueva vuelve a leer una vez los `cambios/` desde el 22-12, por si la anterior los leyó sin conocer esas ops.
+

@@ -144,6 +144,21 @@ export function aplicarCambios(s, obj, hoy, tasa) {
         if (p.escrito) { errores.push(`${p.negocio} ya está escrito: no lo quito`); continue; }
         s.prospectos = s.prospectos.filter(y => y !== p);
         avisos.push(`${p.negocio}: fuera de la tanda`);
+      } else if (x.op === 'reprogramar') {
+        // Mueve una tanda ya cargada a otra fecha. Solo lo que no se ha escrito: lo demás queda como está.
+        const t = s.tandas.find(y => y.nombre === x.tanda);
+        if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(x.fecha || '')) { errores.push(`No pude mover ${x.tanda || 'la tanda'}`); continue; }
+        const lista = s.prospectos.filter(p => p.tandaId === t.id && !p.escrito && p.etapa === 'Por escribir' && p.tandaFecha !== x.fecha);
+        t.fecha = x.fecha;
+        if (!lista.length) continue;
+        lista.forEach(p => { p.tandaFecha = x.fecha; });
+        avisos.push(`${t.nombre}: ${lista.length} para el ${x.fecha.split('-').reverse().slice(0, 2).join('/')}`);
+      } else if (x.op === 'plantilla') {
+        // Un mensaje guardado para copiar (por ejemplo, el de rediseño web). El mismo nombre lo reemplaza.
+        const nombre = String(x.nombre || '').trim(), texto = String(x.texto || '').trim();
+        if (!nombre || !texto) { errores.push('El mensaje guardado llegó sin nombre o sin texto'); continue; }
+        s.meta.plantillas = [...(s.meta.plantillas || []).filter(m => m.nombre !== nombre), { nombre, texto }];
+        avisos.push(`Mensaje guardado: ${nombre}`);
       } else if (x.op === 'cerrar_tanda') {
         const lista = s.prospectos.filter(p => p.tanda === x.tanda && p.etapa === 'Escrito');
         lista.forEach(p => cambiarEtapa(s, p, 'No respondió', {}, hoy));

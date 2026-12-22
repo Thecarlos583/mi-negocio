@@ -1,6 +1,6 @@
 // Prospectos: tu recorrido, la tanda de hoy, los seguimientos de hoy y los que respondieron.
 import { s, guardar } from '../datos.js';
-import { hoyISO, fechaCorta, difDias } from '../util.js';
+import { hoyISO, fechaCorta, fechaCompleta, difDias } from '../util.js';
 import * as P from '../logica/prospectos.js';
 import * as O from '../logica/oportunidad.js';
 import { aplicarTexto } from '../sync.js';
@@ -39,6 +39,22 @@ function cuandoPaso(f, hoy) {
   const d = difDias(f, hoy);
   return d === 0 ? 'hoy' : d === 1 ? 'mañana' : d > 0 ? fechaCorta(f) : `atrasado desde el ${fechaCorta(f)}`;
 }
+
+// Las tandas con fecha futura, plegadas por día: se pueden revisar antes de que toque escribirlas.
+function programadasHtml(hoy) {
+  const dias = P.programadas(s, hoy);
+  if (!dias.length) return '';
+  return `<div class="card glass">
+      <div class="sec"><h3>Programadas</h3><span class="chip gray">${dias.reduce((n, d) => n + d.lista.length, 0)}</span></div>
+      ${dias.map(d => `<details class="reservas plegable"><summary>${fechaCompleta(d.fecha)} · ${plural(d.lista.length, 'negocio', 'negocios')}</summary>${d.lista.map(p => `<div class="item" data-estado="${esc(p.id)}">
+        <div class="ic">${iconoProspecto(p)}</div><div class="grow"><div class="name">${esc(p.negocio)}</div><div class="small">${esc([p.tanda, p.zona].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</details>`).join('')}
+      <p class="note">Cada día salen solas en «Tanda de hoy»</p>
+    </div>`;
+}
+const mensajesHtml = () => (s.meta.plantillas || []).map((m, i) => `<div class="card glass">
+      <div class="sec"><h3>Mensaje: ${esc(m.nombre)}</h3><button type="button" class="btn light chico" data-copiar="${i}">Copiar</button></div>
+      <details class="reservas plegable"><summary>Ver el texto</summary><p class="small guardado">${esc(m.texto)}</p></details>
+    </div>`).join('');
 
 let vista = null;
 function repintarProspectos() {
@@ -98,6 +114,8 @@ export function pintarProspectos(el) {
       ${tanda.length ? '<p class="note">Al tocar Escribir se abre WhatsApp con el mensaje listo. Toca el nombre para ver por qué escribirle</p>' : ''}
     </div>
 
+    ${programadasHtml(hoy)}
+
     <div class="card glass">
       <div class="sec"><h3>Seguimientos de hoy</h3><span class="chip ${segs.length ? 'red' : 'gray'}">${segs.length}</span></div>
       ${segs.length > 1 ? `<button class="btn light full chico" data-muertos-todos style="margin:-2px 0 6px">✖ Dar por muertos a los ${segs.length}</button>` : ''}
@@ -119,6 +137,7 @@ export function pintarProspectos(el) {
         <span class="chip ${CHIP_ETAPA[p.etapa] ?? ''}">${esc(p.etapa)}</span>
         <button class="btn-x" data-muerto="${esc(p.id)}" aria-label="Dar por muerto">✖</button></div>`).join('') || '<p class="vacio">Cuando alguien te responda, tócalo en la tanda o en los seguimientos.</p>'}
     </div>
+    ${mensajesHtml()}
     <p class="note"><button class="link" data-pegar>Pegar tanda</button></p>`;
 }
 
@@ -233,5 +252,11 @@ document.addEventListener('click', e => {
   const mu = t.closest('[data-muerto]'); if (mu) { darPorMuerto(mu.dataset.muerto); return; }
   if (t.closest('[data-muertos-todos]')) { hojaMuertosTodos(); return; }
   if (t.closest('[data-pegar]')) { hojaPegar(); return; }
+  const co = t.closest('[data-copiar]');
+  if (co) {
+    const texto = s.meta.plantillas?.[+co.dataset.copiar]?.texto || '';
+    navigator.clipboard.writeText(texto).then(() => aviso('Mensaje copiado'), () => aviso('No pude copiar. Abra «Ver el texto» y cópielo'));
+    return;
+  }
   const est = t.closest('[data-estado]'); if (est) hojaEstado(est.dataset.estado);
 });

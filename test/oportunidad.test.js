@@ -87,3 +87,21 @@ test('analítica por oportunidad y calificación, con los nuevos y los de antes'
   assert.equal(envios[1].fuente, 'Google');
   assert.equal(A.familiaDe('Resorts y complejos'), 'Turismo y hospedaje');
 });
+
+test('reprogramar mueve solo lo que no se ha escrito y no toca a nadie más', () => {
+  const s = vacio(); llega(s, tanda([VIEJO, HOTEL]));
+  P.marcarEscrito(s, s.prospectos[0], HOY);
+  const r = aplicarCambios(s, { cambios: [{ op: 'reprogramar', tanda: 'Tanda 200', fecha: '2027-01-11' }] }, HOY);
+  assert.deepEqual(r.errores, []);
+  assert.deepEqual(s.prospectos.map(p => [p.etapa, p.tandaFecha]), [['Escrito', HOY], ['Por escribir', '2027-01-11']]);
+  assert.equal(P.tandaDeHoy(s, HOY).length, 0);
+  assert.equal(P.tandaDeHoy(s, '2027-01-11').length, 1);
+  assert.deepEqual(P.programadas(s, HOY).map(d => [d.fecha, d.lista.length]), [['2027-01-11', 1]]);
+  assert.equal(P.programadas(s, '2027-01-11').length, 0);
+});
+
+test('un mensaje guardado se reemplaza por nombre y no se duplica', () => {
+  const s = vacio(), op = texto => ({ cambios: [{ op: 'plantilla', nombre: 'Rediseño web', texto }] });
+  aplicarCambios(s, op('uno'), HOY); aplicarCambios(s, op('dos'), HOY);
+  assert.deepEqual(s.meta.plantillas, [{ nombre: 'Rediseño web', texto: 'dos' }]);
+});

@@ -85,6 +85,15 @@ const deHoy = (s, hoy) => s.prospectos.filter(p => p.tandaFecha === hoy && p.tan
 export const tandaDeHoy = (s, hoy) => deHoy(s, hoy).filter(p => p.etapa === 'Por escribir' && !p.reserva);
 export const reservasDeHoy = (s, hoy) => deHoy(s, hoy).filter(p => p.etapa === 'Por escribir' && p.reserva);
 
+// Tandas con fecha futura: se pueden ver antes del día en que toca escribirlas.
+export function programadas(s, hoy) {
+  const porFecha = {};
+  for (const p of s.prospectos) {
+    if (p.tandaId && p.tandaFecha > hoy && p.etapa === 'Por escribir' && !p.reserva) (porFecha[p.tandaFecha] ||= []).push(p);
+  }
+  return Object.keys(porFecha).sort().map(fecha => ({ fecha, lista: porFecha[fecha].sort((a, b) => a.tandaId.localeCompare(b.tandaId) || (a.orden ?? 0) - (b.orden ?? 0)) }));
+}
+
 // Cuántos llevo de la tanda de hoy, en total y por línea.
 export function avanceDeHoy(s, hoy) {
   const lista = deHoy(s, hoy).filter(p => !p.reserva);

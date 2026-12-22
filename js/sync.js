@@ -106,6 +106,8 @@ async function recibir() {
   c.aplicados ||= {};
   // Una sola vez: si una tanda llegó cuando la app todavía no guardaba la ficha, se vuelve a leer para completarla (no repite a nadie).
   if (!c.fichas) { for (const k of Object.keys(c.aplicados)) if (k >= 'tandas/2026-12-22') delete c.aplicados[k]; c.fichas = hoyISO(); }
+  // Una sola vez: una versión anterior pudo leer estos cambios sin conocer «reprogramar» ni «plantilla».
+  if (!c.enero) { for (const k of Object.keys(c.aplicados)) if (k >= 'cambios/2026-12-22') delete c.aplicados[k]; c.enero = hoyISO(); }
   await revisarRespaldo(c, mensajes);
   for (const carpeta of ['inicial', 'tandas', 'cambios', 'aprendizajes', 'migraciones']) {
     for (const f of await listar(carpeta)) {
