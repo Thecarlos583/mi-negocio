@@ -52,7 +52,9 @@ async function listar(carpeta) {
   const res = await api(`/contents/${carpeta}`);
   if (res.status === 404) return [];
   if (!res.ok) throw new ErrorSync(explicar(res.status));
-  return (await res.json()).filter(f => f.type === 'file' && f.name.endsWith('.json')).sort((a, b) => a.name.localeCompare(b.name));
+  // En tandas/ también vive el registro de revisados (revisados-NN.json): solo AAAA-MM-DD-N.json es una tanda.
+  const esTanda = f => carpeta !== 'tandas' || /^\d{4}-\d{2}-\d{2}-\d+\.json$/.test(f.name);
+  return (await res.json()).filter(f => f.type === 'file' && f.name.endsWith('.json') && esTanda(f)).sort((a, b) => a.name.localeCompare(b.name));
 }
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
