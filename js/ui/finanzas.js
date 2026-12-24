@@ -4,6 +4,7 @@ import { hoyISO, fechaCorta } from '../util.js';
 import * as F from '../logica/finanzas.js';
 import { porCobrar, usdTxt, bsTxt } from '../logica/cobros.js';
 import { actualizarTasa, fijarTasaManual, tasa } from '../tasa.js';
+import { leerMonto, leerTasa, escribirMonto, campoMonto } from '../monto.js';
 import { $, esc, abrirHoja, cerrarHoja, aviso } from './comun.js';
 
 const fin = () => (s.meta.finanzas ||= F.finanzasNuevas());
@@ -11,8 +12,6 @@ const OCULTO = '••••';
 const usdtTxt = n => (+n).toLocaleString('es-VE', { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 }) + ' USDT';
 const monto = (n, moneda) => (fin().oculto ? OCULTO : moneda === 'Bs' ? bsTxt(n) : moneda === 'USDT' ? usdtTxt(n) : usdTxt(n));
 const tasaTxt = n => (+n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-const leer = v => { const t = String(v).trim(); if (!t) return 0; return /,/.test(t) ? parseFloat(t.replace(/\./g, '').replace(',', '.')) || 0 : parseFloat(t) || 0; };
-const num = v => (v ? String(v).replace('.', ',') : '');
 const OJO = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
 const OJO_NO = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 
@@ -51,7 +50,7 @@ export function pintarFinanzas(el) {
     </div>`;
   $('#f-tasa', el).addEventListener('submit', async e => {
     e.preventDefault();
-    const v = leer(new FormData(e.target).get('tasa'));
+    const v = leerTasa(new FormData(e.target).get('tasa'));
     if (!(v > 0)) { aviso('Escribe la tasa, por ejemplo 930,50'); return; }
     await fijarTasaManual(v); aviso('Tasa guardada'); pintarFinanzas(el);
   });
@@ -72,7 +71,8 @@ function hojaCuenta(c) {
   const cuerpo = abrirHoja(`
     <div class="sec"><h3>${nueva ? 'Nueva cuenta' : esc(c.nombre)}</h3><button class="link" data-cerrar>Cerrar</button></div>
     <form id="f-cuenta">
-      <label class="f">Saldo<input name="saldo" inputmode="decimal" class="saldo-grande" value="${num(v.saldo)}" placeholder="0"></label>
+      <label class="f">Saldo<input name="saldo" inputmode="decimal" class="saldo-grande" value="${escribirMonto(v.saldo)}" placeholder="0" autocomplete="off" aria-describedby="lectura"></label>
+      <p class="small" id="lectura" aria-live="polite" style="margin:-2px 0 8px"></p>
       <div class="row"><label class="f">Nombre<input name="nombre" required value="${esc(v.nombre)}" placeholder="Banco, billetera…"></label>
         <label class="f">Moneda<select name="moneda">${F.MONEDAS.map(m => `<option${m === v.moneda ? ' selected' : ''}>${m}</option>`).join('')}</select></label></div>
       <button class="btn dark full" style="margin-top:8px" type="submit">Guardar</button>
@@ -81,6 +81,13 @@ function hojaCuenta(c) {
       ${!nueva ? '<div id="f-quitar-cuenta" style="margin-top:14px"><button class="btn light full" type="button" data-quitar-cuenta>Quitar cuenta</button></div>' : ''}
     </form>`);
   const f = $('#f-cuenta', cuerpo);
+  // Lo que se va a guardar, dicho completo y con su equivalente, para verlo antes de tocar Guardar.
+  const lectura = () => {
+    const c0 = { saldo: leerMonto(f.saldo.value), moneda: f.moneda.value }, t = tasa()?.usd;
+    const otra = c0.moneda === 'Bs' ? F.enUSD(c0, t) : F.enBs(c0, t);
+    $('#lectura', cuerpo).textContent = `Se guarda ${c0.moneda === 'Bs' ? bsTxt(c0.saldo) : c0.moneda === 'USDT' ? usdtTxt(c0.saldo) : usdTxt(c0.saldo)}${otra == null ? '' : ` · ≈ ${c0.moneda === 'Bs' ? usdTxt(otra) : bsTxt(otra)}`}`;
+  };
+  campoMonto(f.saldo, lectura); f.moneda.addEventListener('change', lectura); lectura();
   if (!nueva) setTimeout(() => { f.saldo.focus(); f.saldo.select(); }, 380);
   cuerpo.addEventListener('click', async e => {
     if (e.target.closest('[data-quitar-cuenta]')) {
@@ -98,7 +105,7 @@ function hojaCuenta(c) {
     if (nueva) fin().cuentas.push(cuenta);
     cuenta.nombre = d.nombre.trim() || cuenta.nombre;
     cuenta.moneda = F.MONEDAS.includes(d.moneda) ? d.moneda : cuenta.moneda;
-    F.cambiarSaldo(cuenta, leer(d.saldo), hoyISO());
+    F.cambiarSaldo(cuenta, leerMonto(d.saldo), hoyISO());
     fin().editado = true;
     cerrarHoja(true); aviso(nueva ? 'Cuenta agregada' : 'Guardado');
     await guardar();

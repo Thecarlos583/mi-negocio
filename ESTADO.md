@@ -1,5 +1,5 @@
 # ESTADO de mi-negocio
-Actualizado: 22-dic-2026 (tandas programadas para enero, build 96-20261222-1747, caché v2-20).
+Actualizado: 24-dic-2026 (pagos y montos de Finanzas, build pagos-20261224-0150, caché v2-21).
 
 ## Qué es
 **Mi Negocio**, el panel personal de Carlos (PWA en el iPhone): clientes, cobros, prospectos, tandas y metas. Publicada en https://thecarlos583.github.io/mi-negocio/ (v2.1, estilo vidrio, pestañas Inicio, Clientes, Prospectos, Metas y Finanzas).
@@ -72,3 +72,9 @@ Actualizado: 22-dic-2026 (tandas programadas para enero, build 96-20261222-1747,
 - Prospectos muestra «Programadas» (tandas con fecha futura, plegadas por día) y los mensajes guardados con botón Copiar.
 - La versión nueva vuelve a leer una vez los `cambios/` desde el 22-12, por si la anterior los leyó sin conocer esas ops.
 
+## 24-dic: anotar pagos y montos en bolívares
+- Etiqueta de regreso `antes-pagos`. Build `pagos-20261224-0150`, caché `mi-negocio-v2-21`. Pruebas 43/43.
+- Ficha del cliente: instalación y mensualidad van separadas, cada una con lo pagado y lo que falta. «Cambiar precios» edita el servicio.
+- «Anotar pago»: se elige Instalación o Mensualidad con dos botones, el precio se corrige ahí mismo y una barra muestra cómo queda antes de guardar. Un pago puede cubrir varios meses (`meses` en el pago; los de antes cuentan uno).
+- Aviso con arreglo de un toque para pagos anotados como mensualidad que parecen de la instalación, o repetidos (`pagosPorRevisar`). Nada se cambia sin que Carlos toque.
+- `js/monto.js` (nuevo): puntos de miles automáticos al escribir el saldo y lectura única de montos. Antes `140.000` se guardaba como 140.

@@ -1,15 +1,21 @@
 // Clientes y cobros: lista, ficha con sus servicios, cobrar por WhatsApp, anotar pagos, agregar, editar y quitar.
 import { s, guardar } from '../datos.js';
-import { hoyISO, fechaCorta, aFecha, montoOK } from '../util.js';
+import { hoyISO, fechaCorta, montoOK } from '../util.js';
 import { normalizarTelefono } from '../telefono.js';
 import * as C from '../logica/cobros.js';
 import { nuevoCliente, nuevoPago, cambiarEstadoServicio, publicarServicio } from '../logica/cambios.js';
 import { linkWhatsApp, dondeEsta, cambiarEtapa } from '../logica/prospectos.js';
 import { tasa } from '../tasa.js';
+import { leerMonto } from '../monto.js';
 import { $, esc, abrirHoja, cerrarHoja, aviso, abrirWhatsApp, iconoCliente } from './comun.js';
 
 const CHIP_ESTADO = { 'Activo': '', 'En proceso': 'amb', 'Propuesto': 'gray', 'Pausado': 'gray' };
 const buscar = id => s.clientes.find(x => x.id === id);
+function quitarPago(c, id) {
+  const sv = C.serviciosDe(c).find(v => v.id === c.pagos.find(p => p.id === id)?.servicio);
+  if (sv) C.descontarDeBase(sv, C.pagosServicio(c, sv), [id]);
+  c.pagos = c.pagos.filter(p => p.id !== id);
+}
 
 // Una fila de «Próximos cobros» (también se usa en Inicio).
 export function filaCobro(x, hoy) {
@@ -110,6 +116,18 @@ export function ficha(id) {
     const ed = t.closest('[data-editar-servicio]'); if (ed) return formServicio(c, C.serviciosDe(c).find(v => v.id === ed.dataset.editarServicio));
     const pg = t.closest('[data-pago-sv]'); if (pg) return formPago(c.id, { sv: pg.dataset.pagoSv });
     const ep = t.closest('[data-editar-pago]'); if (ep) return formPago(c.id, { pago: ep.dataset.editarPago });
+    const mv = t.closest('[data-mover-pagos]');
+    if (mv) {
+      const x = l.find(v => v.id === mv.dataset.moverPagos);
+      const mover = C.pagosPorRevisar(x).mover;
+      C.descontarDeBase(x.sv, x.pagos, mover.map(p => p.id));
+      mover.forEach(p => { p.concepto = 'Instalación'; delete p.etiqueta; delete p.meses; });
+      await guardar(); aviso('Listo, la instalación quedó al día'); return ficha(c.id);
+    }
+    const bien = t.closest('[data-pagos-bien]');
+    if (bien) { const ids = bien.dataset.pagosBien.split(','); c.pagos.forEach(p => { if (ids.includes(p.id)) p.revisado = true; }); await guardar(); return ficha(c.id); }
+    const qp = t.closest('[data-quitar-pago]');
+    if (qp) { quitarPago(c, qp.dataset.quitarPago); await guardar(); aviso('Pago borrado'); return ficha(c.id); }
     if (t.closest('[data-editar-cliente]')) return formCliente(c);
     if (t.closest('[data-quitar]')) {
       $('#f-quitar', cuerpo).innerHTML = `<div class="nota-caja"><p class="small"><b>¿Quitar a ${esc(c.negocio)}?</b> Sale de la lista, de los totales y de los cobros. Sus pagos se guardan y lo puedes restaurar desde Ajustes.</p>
@@ -125,29 +143,40 @@ export function ficha(id) {
 }
 
 function bloqueServicio(c, x, hoy) {
-  const pagadoI = C.pagadoInstalacion(x), falta = C.debe(x, hoy), prox = C.proximaMensualidad(x);
-  const partes = [
-    x.mensual > 0 ? `${C.usdTxt(x.mensual)} al mes` : 'sin mensualidad',
-    x.diaCobro ? `cobra cada ${x.diaCobro}` : '',
-    x.publicada ? `${C.palabraEntrega(x).toLowerCase()} el ${fechaCorta(x.publicada)}` : '',
-    prox ? `próximo cobro ${fechaCorta(prox)}` : '',
-  ].filter(Boolean);
+  const pagadoI = C.pagadoInstalacion(x), falta = C.faltaInstalacion(x), total = +x.instalacion || 0;
+  const pct = total ? Math.min(100, (pagadoI / total) * 100) : 0;
+  const vencidas = C.mensualidadesVencidas(x, hoy).length, prox = C.proximaMensualidad(x);
+  const recibido = C.pagosDe(x, 'Mensualidad').reduce((n, p) => n + (+p.monto || 0), 0);
+  const estadoMes = vencidas ? `<span class="falta">Debe ${vencidas === 1 ? '1 mes' : vencidas + ' meses'}: ${C.usdTxt(vencidas * x.mensual)}</span>`
+    : prox ? `<span class="lista">Próximo cobro ${fechaCorta(prox)}</span>`
+    : x.estado === 'Activo' ? `<button class="link" type="button" data-editar-servicio="${esc(x.id)}">Poner fecha de cobro</button>` : `<span>${esc(x.estado)}: no se cobra todavía</span>`;
   return `<div class="serv">
     <div style="display:flex;justify-content:space-between;align-items:start;gap:8px">
       <div class="name">${esc(x.servicio)}</div><span class="chip ${CHIP_ESTADO[x.estado] ?? 'gray'}">${esc(x.estado)}</span></div>
-    <div class="row" style="margin-top:8px">
-      <div><div class="lbl">Instalación</div><div class="amt" style="text-align:left">${C.usdTxt(pagadoI)} de ${C.usdTxt(x.instalacion)}</div></div>
-      <div><div class="lbl">Pagado</div><div class="amt" style="text-align:left">${C.usdTxt(C.pagadoServicio(x))}</div></div>
-      <div><div class="lbl">${x.estado === 'Propuesto' ? 'Por activar' : 'Falta'}</div><div class="amt" style="text-align:left">${C.usdTxt(x.estado === 'Propuesto' ? x.instalacion : falta)}</div></div>
-    </div>
-    <div class="bar"><b data-w="${x.instalacion ? (pagadoI / x.instalacion) * 100 : 100}" style="width:${x.instalacion ? Math.min(100, (pagadoI / x.instalacion) * 100) : 100}%"></b></div>
-    <div class="small">${esc(partes.join(' · '))}${x.nota ? `<br>${esc(x.nota)}` : ''}</div>
-    <div class="row" style="margin-top:10px;gap:8px">
-      <button class="btn light chico" data-editar-servicio="${esc(x.id)}">Editar</button>
-      <button class="btn light chico" data-pago-sv="${esc(x.id)}">Anotar pago</button>
+    <div class="parte"><div class="parte-top"><span class="lbl">Instalación</span><span class="amt">${total ? `${C.usdTxt(pagadoI)} de ${C.usdTxt(total)}` : pagadoI ? `${C.usdTxt(pagadoI)} pagados` : 'Sin precio'}</span></div>
+      ${total ? `<div class="bar" aria-hidden="true"><b style="width:${pct}%"></b></div>
+      <div class="small">${falta ? `<span class="${x.estado === 'Propuesto' ? '' : 'falta'}">Falta ${C.usdTxt(falta)}</span>` : '<span class="lista">Pagada completa</span>'}<span>${Math.round(pct)}%</span></div>` : ''}</div>
+    <div class="parte"><div class="parte-top"><span class="lbl">Mensualidad</span><span class="amt">${x.mensual > 0 ? `${C.usdTxt(x.mensual)} al mes` : 'No tiene'}</span></div>
+      ${x.mensual > 0 || recibido ? `<div class="small"><span>Recibido ${C.usdTxt(recibido)}</span>${x.mensual > 0 ? estadoMes : ''}</div>` : ''}</div>
+    ${porRevisar(x)}
+    ${x.publicada || x.nota ? `<p class="small" style="margin-top:8px">${esc([x.publicada ? `${C.palabraEntrega(x)} el ${fechaCorta(x.publicada)}` : '', x.nota].filter(Boolean).join(' · '))}</p>` : ''}
+    <div class="row" style="margin-top:12px;gap:8px">
+      <button class="btn dark chico" data-pago-sv="${esc(x.id)}">Anotar pago</button>
+      <button class="btn light chico" data-editar-servicio="${esc(x.id)}">Cambiar precios</button>
       ${C.proximosCobros([c], hoy).some(y => y.sv.id === x.id) && c.telefono ? `<button class="btn wa" data-cobrar="${esc(c.id)}" data-sv="${esc(x.id)}">Cobrar</button>` : ''}
     </div>
   </div>`;
+}
+
+// Aviso con arreglo de un toque: pagos que quedaron como mensualidad y parecen de la instalación, o anotados dos veces.
+function porRevisar(x) {
+  const { mover, repetidos } = C.pagosPorRevisar(x), suma = mover.reduce((n, p) => n + p.monto, 0);
+  return (mover.length ? `<div class="nota-caja"><p class="small">${mover.length === 1 ? `Hay un pago de <b>${C.usdTxt(suma)}</b> anotado como mensualidad.` : `Hay ${mover.length} pagos (<b>${mover.map(p => C.usdTxt(p.monto)).join(' + ')}</b>) anotados como mensualidad.`} ¿Eran de la instalación?</p>
+      <button class="btn dark full" type="button" data-mover-pagos="${esc(x.id)}">Sí, pasar ${C.usdTxt(suma)} a la instalación</button>
+      <button class="btn light full" type="button" data-pagos-bien="${esc(mover.map(p => p.id).join(','))}">No, eran mensualidades</button></div>` : '')
+    + repetidos.map(p => `<div class="nota-caja"><p class="small">El pago de <b>${C.usdTxt(p.monto)}</b>${p.fecha ? ` del ${fechaCorta(p.fecha)}` : ''} es igual al precio completo de la instalación. ¿Lo anotaste dos veces?</p>
+      <button class="btn dark full" type="button" data-quitar-pago="${esc(p.id)}">Sí, borrar ese pago de ${C.usdTxt(p.monto)}</button>
+      <button class="btn light full" type="button" data-pagos-bien="${esc(p.id)}">No, está bien</button></div>`).join('');
 }
 
 function listaPagos(c) {
@@ -162,8 +191,7 @@ function listaPagos(c) {
 // ---------- Formularios ----------
 const opciones = (lista, actual) => lista.map(o => `<option${o === actual ? ' selected' : ''}>${esc(o)}</option>`).join('');
 const num = v => (v === '' || v == null ? '' : String(v).replace('.', ','));
-const leerNum = v => { const n = parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
-const leerNumSuelto = v => { const t = String(v).trim(); if (!t) return 0; return montoOK(/,/.test(t) ? leerNum(t) : parseFloat(t)); };
+const leerNumSuelto = v => montoOK(leerMonto(v));
 const leerDia = v => Math.min(31, Math.max(0, parseInt(v, 10) || 0)) || null;
 const listaServicios = `<datalist id="dl-servicios">${C.SERVICIOS.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
 
@@ -232,6 +260,7 @@ export function formCliente(c = null, { datos = {}, alGuardar } = {}) {
 function formServicio(c, sv = null) {
   const nuevo = !sv, v = sv || { nombre: '', estado: 'Propuesto' };
   const pagos = sv ? C.pagosServicio(c, sv) : [];
+  const proximo = sv ? C.proximaMensualidad({ ...C.vista(c, sv), estado: 'Activo' }) || '' : '';
   const cuerpo = abrirHoja(`
     <div class="sec"><h3>${nuevo ? 'Nuevo servicio' : esc(sv.nombre)} · ${esc(c.negocio)}</h3><button class="link" data-volver>Volver</button></div>
     <form id="f-serv">
@@ -239,10 +268,10 @@ function formServicio(c, sv = null) {
         <label class="f">Estado<select name="estado">${opciones(C.ESTADOS, v.estado)}</select></label></div>
       <div class="row"><label class="f">Instalación $<input name="instalacion" inputmode="decimal" value="${num(v.instalacion)}" placeholder="60"></label>
         <label class="f">Mensual $<input name="mensual" inputmode="decimal" value="${num(v.mensual)}" placeholder="0"></label></div>
-      <div class="row"><label class="f">Cobra el día<input name="diaCobro" inputmode="numeric" value="${v.diaCobro || ''}" placeholder="Al publicar"></label>
+      <div class="row"><label class="f">Próximo cobro<input name="proximo" type="date" value="${esc(proximo)}"></label>
         <label class="f">${C.palabraEntrega(v)} el<input name="publicada" type="date" value="${esc(v.publicada || '')}"></label></div>
       <label class="f">Nota<input name="nota" value="${esc(v.nota || '')}" placeholder="$60 para empezar"></label>
-      <p class="small">Solo los servicios activos suman al ingreso fijo. Al poner la fecha de ${C.esPagina(v) ? 'publicada' : 'entrega'}, la mensualidad empieza 30 días después.</p>
+      <p class="small">Solo los servicios activos suman al ingreso fijo. Al poner la fecha de ${C.esPagina(v) ? 'publicada' : 'entrega'}, la mensualidad empieza 30 días después, o el día que pongas en «Próximo cobro».</p>
       ${listaServicios}
       <button class="btn dark full" style="margin-top:8px" type="submit">Guardar servicio</button>
       ${!nuevo && !pagos.length ? '<button class="btn light full" style="margin-top:8px" type="button" data-borrar-serv>Quitar este servicio</button>' : ''}
@@ -256,23 +285,22 @@ function formServicio(c, sv = null) {
   });
   $('#f-serv', cuerpo).addEventListener('submit', async e => {
     e.preventDefault();
-    const d = Object.fromEntries(new FormData(e.target)), hoy = hoyISO(), dia = leerDia(d.diaCobro);
+    const d = Object.fromEntries(new FormData(e.target)), hoy = hoyISO();
     const datos = { nombre: d.nombre.trim(), instalacion: leerNumSuelto(d.instalacion), mensual: leerNumSuelto(d.mensual), nota: d.nota.trim() };
     if (nuevo) {
-      const x = C.nuevoServicio({ ...datos, estado: d.estado, diaCobro: dia, hoy });
+      const x = C.nuevoServicio({ ...datos, estado: d.estado, hoy });
       c.servicios.push(x);
       if (d.publicada) publicarServicio(c, x, d.publicada);
+      if (d.proximo) C.fijarProximoCobro(x, d.proximo, []);
     } else {
       Object.assign(sv, datos);
       cambiarEstadoServicio(sv, d.estado, hoy);
       const pubCambio = (d.publicada || null) !== sv.publicada;
-      if (pubCambio && d.publicada && !C.pagosDe({ pagos }, 'Mensualidad').length) { sv.diaCobro = dia; publicarServicio(c, sv, d.publicada); }
-      else if (pubCambio && !d.publicada) { sv.publicada = null; sv.inicioCobro = null; sv.diaCobro = dia; }
-      else if (dia !== sv.diaCobro) {
-        sv.diaCobro = dia;
-        const prox = C.proximaMensualidad(C.vista(c, sv));
-        if (prox && dia) { const p = aFecha(prox); C.fijarProximoCobro(sv, C.fechaConDia(p.getFullYear(), p.getMonth(), dia), pagos); }
-      }
+      if (pubCambio && d.publicada && !C.pagosDe({ pagos }, 'Mensualidad').length) publicarServicio(c, sv, d.publicada);
+      else if (pubCambio) sv.publicada = d.publicada || null;
+      // «Próximo cobro» manda si lo cambiaste; vacío deja el servicio sin cobro programado.
+      if (d.proximo && d.proximo !== proximo) C.fijarProximoCobro(sv, d.proximo, pagos);
+      else if (!d.proximo && proximo) { sv.inicioCobro = null; sv.diaCobro = null; }
     }
     aviso('Servicio guardado');
     await guardar();
@@ -285,60 +313,109 @@ export function formPago(id, op = {}) {
   const c = buscar(id), hoy = hoyISO();
   if (!c) return;
   const p = op.pago ? c.pagos.find(x => x.id === op.pago) : null;
-  const sugerir = (svId, concepto) => {
-    const sv = C.serviciosDe(c).find(v => v.id === svId);
-    if (!sv) return '';
-    const x = C.vista(c, sv);
-    return concepto === 'Instalación' ? C.saldoInstalacion(x) || '' : x.mensual || '';
-  };
+  const vistaDe = svId => { const sv = C.serviciosDe(c).find(v => v.id === svId); return sv ? C.vista(c, sv) : null; };
+  const falta = x => C.previaPago(x, { concepto: 'Instalación', monto: 0, sin: p }).falta;
+  const conceptoDe = x => (C.mensualidadesVencidas(x, hoy).length || !falta(x) ? 'Mensualidad' : 'Instalación');
   let concepto = p?.concepto, svId = p ? p.servicio || '' : op.sv;
   if (!p) {
-    const sv0 = svId ? C.vista(c, C.serviciosDe(c).find(v => v.id === svId)) : null;
-    concepto = sv0 ? (C.saldoInstalacion(sv0) > 0 && !C.mensualidadesVencidas(sv0, hoy).length ? 'Instalación' : 'Mensualidad')
-      : C.vistas(c).some(x => C.mensualidadesVencidas(x, hoy).length) ? 'Mensualidad' : C.vistas(c).some(x => C.saldoInstalacion(x) > 0) ? 'Instalación' : 'Mensualidad';
-    if (!svId) svId = C.servicioPorDefecto(c, concepto, hoy)?.id || '';
+    if (!svId) {
+      const l = C.vistas(c);
+      svId = (l.find(x => C.mensualidadesVencidas(x, hoy).length) || l.find(x => C.saldoInstalacion(x) > 0) || l.find(x => x.estado === 'Activo') || l[0])?.id || '';
+    }
+    const x0 = vistaDe(svId);
+    concepto = x0 ? conceptoDe(x0) : 'Instalación';
   }
   const opcionesServicio = [...C.serviciosDe(c).map(v => `<option value="${esc(v.id)}"${v.id === svId ? ' selected' : ''}>${esc(v.nombre)}</option>`),
-    `<option value=""${!svId ? ' selected' : ''}>General</option>`].join('');
+    `<option value=""${!vistaDe(svId) ? ' selected' : ''}>General</option>`].join('');
   const metodos = p?.metodo && !C.FORMAS_PAGO.includes(p.metodo) ? [...C.FORMAS_PAGO, p.metodo] : C.FORMAS_PAGO;
   const cuerpo = abrirHoja(`
     <div class="sec"><h3>${p ? 'Editar pago' : 'Anotar pago'} · ${esc(c.negocio)}</h3><button class="link" data-volver>Volver</button></div>
     <form id="f-pago">
-      <div class="row"><label class="f">Monto $<input name="monto" inputmode="decimal" required value="${num(p ? p.monto : sugerir(svId, concepto))}"></label>
-        <label class="f">Fecha<input name="fecha" type="date" value="${esc(p?.fecha || hoy)}"></label></div>
-      <div class="row"><label class="f">Servicio<select name="servicio">${opcionesServicio}</select></label>
-        <label class="f">Concepto<select name="concepto">${opciones(['Instalación', 'Mensualidad'], concepto)}</select></label></div>
-      <label class="f">Cómo pagó<select name="metodo">${opciones(metodos, p?.metodo || 'Pago móvil')}</select></label>
-      <button class="btn dark full" style="margin-top:8px" type="submit">Guardar pago</button>
-      ${p ? '<button class="btn light full" style="margin-top:8px" type="button" data-borrar-pago>Borrar este pago</button>' : ''}
+      <label class="f">Servicio<select name="servicio">${opcionesServicio}</select></label>
+      <div class="f" id="que-paga">¿Qué te pagaron?<div class="seg" role="group" aria-labelledby="que-paga">
+        ${['Instalación', 'Mensualidad'].map(k => `<button type="button" data-concepto="${k}">${k}</button>`).join('')}</div></div>
+      <div class="row"><label class="f" id="caja-precio"><span id="lbl-precio"></span><input name="precio" inputmode="decimal" placeholder="0"></label>
+        <label class="f">Te pagaron $<input name="monto" inputmode="decimal" required value="${num(p?.monto)}" placeholder="0"></label></div>
+      <div class="rapidos" id="rapidos"></div>
+      <div class="nota-caja previa" id="previa" aria-live="polite"></div>
+      <div class="row"><label class="f">Fecha<input name="fecha" type="date" value="${esc(p?.fecha || hoy)}"></label>
+        <label class="f">Cómo pagó<select name="metodo">${opciones(metodos, p?.metodo || 'Pago móvil')}</select></label></div>
+      <button class="btn dark full" style="margin-top:8px;min-height:48px" type="submit">Guardar pago</button>
+      ${p ? '<button class="btn light full" style="margin-top:8px;min-height:44px" type="button" data-borrar-pago>Borrar este pago</button>' : ''}
     </form>`);
-  const f = $('#f-pago', cuerpo);
-  let tocado = !!p;
-  f.monto.addEventListener('input', () => { tocado = true; });
-  const resugerir = () => { if (!tocado) f.monto.value = num(sugerir(f.servicio.value, f.concepto.value)); };
-  f.servicio.addEventListener('change', resugerir);
-  f.concepto.addEventListener('change', resugerir);
+  const f = $('#f-pago', cuerpo), previa = $('#previa', cuerpo), rapidos = $('#rapidos', cuerpo);
+  const esInst = () => concepto === 'Instalación';
+
+  // Precio acordado del servicio elegido: se puede corregir aquí mismo y queda guardado en el servicio.
+  const ponerPrecio = () => {
+    const x = vistaDe(f.servicio.value);
+    $('#caja-precio', cuerpo).hidden = !x;
+    $('#lbl-precio', cuerpo).textContent = esInst() ? 'Precio total $' : 'Precio al mes $';
+    if (x) f.precio.value = num((esInst() ? x.instalacion : x.mensual) || '');
+    cuerpo.querySelectorAll('[data-concepto]').forEach(b => { const si = b.dataset.concepto === concepto; b.classList.toggle('on', si); b.setAttribute('aria-pressed', si); });
+  };
+  const calcular = () => {
+    const x = vistaDe(f.servicio.value), precio = leerNumSuelto(f.precio.value), monto = leerNumSuelto(f.monto.value);
+    previa.hidden = !x;
+    if (!x) { rapidos.innerHTML = ''; previa.innerHTML = ''; return; }
+    if (esInst()) {
+      const r = C.previaPago(x, { concepto, monto, instalacion: precio, sin: p }), resta = Math.max(0, r.total - r.antes), mitad = r.total / 2;
+      const l = [mitad > 0 && mitad < resta ? ['La mitad', mitad] : null, resta > 0 ? [r.antes ? 'Lo que falta' : 'Completa', resta] : null].filter(Boolean);
+      rapidos.innerHTML = l.map(([n, m]) => `<button type="button" data-monto="${m}">${n} · ${C.usdTxt(m)}</button>`).join('');
+      previa.innerHTML = r.total ? `<div class="parte-top"><span class="lbl">Con este pago</span><span class="amt">${C.usdTxt(r.lleva)} de ${C.usdTxt(r.total)}</span></div>
+        <div class="bar" aria-hidden="true"><b style="width:${r.pct}%"></b></div>
+        <p class="small">${r.sobra ? `<span class="falta">Se pasa ${C.usdTxt(r.sobra)} del precio.</span> Revisa el monto o el precio total.` : r.falta ? `Te quedan debiendo <b>${C.usdTxt(r.falta)}</b>` : '<span class="lista">Queda pagada completa</span>'}</p>`
+        : '<p class="small">Escribe el precio total y te calculo cuánto falta.</p>';
+    } else {
+      const r = C.previaPago({ ...x, mensual: precio }, { concepto, monto, sin: p });
+      rapidos.innerHTML = precio > 0 ? [1, 2, 3].map(n => `<button type="button" data-monto="${n * precio}">${n === 1 ? '1 mes' : n + ' meses'} · ${C.usdTxt(n * precio)}</button>`).join('') : '';
+      previa.innerHTML = `<p class="small">${!precio ? 'Escribe el precio al mes y te calculo cuántos meses cubre.' : !monto ? 'Escribe cuánto te pagaron.'
+        : r.exacto ? `Cubre <b>${r.meses === 1 ? '1 mes' : r.meses + ' meses'}</b> de ${C.usdTxt(precio)}` : `<span class="falta">No da meses exactos de ${C.usdTxt(precio)}.</span> Se cuenta como 1 mes. Si era de la instalación, cámbialo arriba.`}</p>`;
+    }
+  };
+  ponerPrecio(); calcular();
+  f.addEventListener('input', e => { if (e.target === f.precio || e.target === f.monto) calcular(); });
+  f.servicio.addEventListener('change', () => {
+    const x = vistaDe(f.servicio.value);
+    if (!p && x) concepto = conceptoDe(x);
+    ponerPrecio(); calcular();
+  });
   cuerpo.addEventListener('click', async e => {
-    if (e.target.closest('[data-volver]')) { ficha(c.id); return; }
-    if (e.target.closest('[data-borrar-pago]')) {
-      c.pagos = c.pagos.filter(x => x !== p);
-      aviso('Pago borrado'); await guardar(); ficha(c.id);
+    const t = e.target;
+    if (t.closest('[data-volver]')) { ficha(c.id); return; }
+    const k = t.closest('[data-concepto]'); if (k) { concepto = k.dataset.concepto; ponerPrecio(); calcular(); return; }
+    const m = t.closest('[data-monto]'); if (m) { f.monto.value = num(m.dataset.monto); calcular(); return; }
+    const b = t.closest('[data-borrar-pago]');
+    if (b) {
+      if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = `¿Borrar ${C.usdTxt(p.monto)}? Toca otra vez`; return; }
+      quitarPago(c, p.id);
+      await guardar(); aviso('Pago borrado'); ficha(c.id);
     }
   });
   f.addEventListener('submit', async e => {
     e.preventDefault();
-    const d = Object.fromEntries(new FormData(f)), m = leerNumSuelto(d.monto);
-    if (!(m > 0)) { aviso('Escribe el monto'); return; }
+    const boton = $('[type=submit]', f);
+    if (boton.disabled) return;
+    const d = Object.fromEntries(new FormData(f)), m = leerNumSuelto(d.monto), precio = leerNumSuelto(d.precio);
+    if (!(m > 0)) { aviso('Escribe cuánto te pagaron'); f.monto.focus(); return; }
+    boton.disabled = true;
+    const sv = C.serviciosDe(c).find(v => v.id === d.servicio);
+    if (sv && precio > 0) sv[esInst() ? 'instalacion' : 'mensual'] = precio;
+    const pago = p || nuevoPago({ fecha: d.fecha || hoy, monto: m, concepto, metodo: d.metodo, servicio: d.servicio || undefined }, tasa());
     if (p) {
+      const antes = C.serviciosDe(c).find(v => v.id === p.servicio);
+      if (antes && (concepto !== p.concepto || antes !== sv)) C.descontarDeBase(antes, C.pagosServicio(c, antes), [p.id]);
       Object.assign(p, { monto: m, fecha: d.fecha || hoy, metodo: d.metodo });
-      if (d.concepto !== p.concepto) { p.concepto = d.concepto; delete p.etiqueta; }
+      if (concepto !== p.concepto) { p.concepto = concepto; delete p.etiqueta; }
       if (d.servicio) p.servicio = d.servicio; else delete p.servicio;
-      aviso('Pago guardado');
-    } else {
-      c.pagos.push(nuevoPago({ fecha: d.fecha || hoy, monto: m, concepto: d.concepto, metodo: d.metodo, servicio: d.servicio || undefined }, tasa()));
-      aviso(`Pago de ${C.usdTxt(m)} anotado`);
-    }
+    } else c.pagos.push(pago);
+    delete pago.meses; delete pago.revisado;
+    if (!esInst() && sv) { const n = C.mesesDe(m, sv.mensual); if (n > 1) pago.meses = n; }
+    // Si ya pagó algo, dejó de ser una propuesta.
+    const paso = sv?.estado === 'Propuesto';
+    if (paso) cambiarEstadoServicio(sv, 'En proceso', hoy);
     await guardar();
+    aviso(paso ? `Pago guardado. ${sv.nombre} pasó a En proceso` : `Pago de ${C.usdTxt(m)} guardado`);
     ficha(c.id);
   });
 }

@@ -340,3 +340,28 @@ test('finanzas: totales en $ y Bs, USDT 1:1, historial corto; solo en el respald
   nuevo.meta.finanzas.cuentas[0].saldo = 1;
   assert.equal(restaurarFinanzas(nuevo, { finanzas: { editado: true, cuentas: [] } }), false, 'lo editado aquí nunca se pisa');
 });
+
+test('pagos: precio, lo que falta, varios meses y pagos anotados en el concepto equivocado', () => {
+  const c = { pagos: [
+    { id: '1', fecha: '2026-03-05', monto: 40, concepto: 'Mensualidad', servicio: 'p' }, { id: '2', fecha: '2026-03-20', monto: 40, concepto: 'Mensualidad', servicio: 'p' },
+    { id: '3', fecha: '2026-03-20', monto: 80, concepto: 'Mensualidad', servicio: 'p' }],
+    servicios: [{ id: 'p', nombre: 'Servicio de ejemplo', estado: 'Propuesto', instalacion: 80, mensual: 10, baseMensualidades: 0 }] };
+  let x = C.vista(c, c.servicios[0]);
+  assert.equal(C.faltaInstalacion(x), 80, 'un servicio propuesto también dice cuánto falta');
+  let r = C.pagosPorRevisar(x);
+  assert.deepEqual([r.mover.map(p => p.id), r.repetidos.map(p => p.id)], [['1', '2'], ['3']]);
+  r.mover.forEach(p => { p.concepto = 'Instalación'; });
+  c.pagos.pop();
+  x = C.vista(c, c.servicios[0]); r = C.pagosPorRevisar(x);
+  assert.deepEqual([C.faltaInstalacion(x), r.mover.length, r.repetidos.length], [0, 0, 0]);
+  const a = C.previaPago({ instalacion: 60, pagos: [] }, { concepto: 'Instalación', monto: 30 });
+  assert.deepEqual([a.lleva, a.falta, a.pct, a.sobra], [30, 30, 50, 0]);
+  assert.equal(C.previaPago({ instalacion: 60, pagos: [] }, { concepto: 'Instalación', monto: 100, instalacion: 80 }).sobra, 20);
+  assert.deepEqual([C.mesesDe(60, 20), C.mesesDe(50, 20), C.mesesDe(20, 20)], [3, 1, 1]);
+  const m = { estado: 'Activo', mensual: 20, inicioCobro: '2027-01-10', diaCobro: 10, baseMensualidades: 0, pagos: [{ monto: 60, concepto: 'Mensualidad', meses: 3 }] };
+  assert.equal(C.proximaMensualidad(m), '2027-04-10', 'tres meses por adelantado corren tres meses el cobro');
+  assert.equal(C.proximaMensualidad({ ...m, pagos: [{ monto: 60, concepto: 'Mensualidad' }] }), '2027-02-10', 'los pagos de antes siguen contando uno');
+  const sv = { baseMensualidades: 2 }, pagos = [{ id: 'a', concepto: 'Mensualidad' }, { id: 'b', concepto: 'Mensualidad' }, { id: 'c', concepto: 'Mensualidad' }];
+  C.descontarDeBase(sv, pagos, ['a', 'c']);
+  assert.equal(sv.baseMensualidades, 1, 'solo se descuenta el que ya estaba contado');
+});

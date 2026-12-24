@@ -61,6 +61,41 @@ const cobraMensual = x => !x.estado || x.estado === 'Activo';
 export const pagosDe = (x, concepto) => (x.pagos || []).filter(p => p.concepto === concepto);
 export const pagadoInstalacion = x => suma(pagosDe(x, 'Instalación'));
 export const saldoInstalacion = x => (cobraInstalacion(x) ? r2(Math.max(0, (+x.instalacion || 0) - pagadoInstalacion(x))) : 0);
+// Lo que falta de la instalación en cualquier estado (un servicio Propuesto también tiene un precio por cubrir).
+export const faltaInstalacion = x => r2(Math.max(0, (+x.instalacion || 0) - pagadoInstalacion(x)));
+// Un pago de mensualidad puede cubrir varios meses (p.meses). Los pagos de antes no lo traen: cuentan como uno.
+export const mesesPagados = x => pagosDe(x, 'Mensualidad').reduce((t, p) => t + (p.meses || 1), 0);
+export function mesesDe(monto, mensual) { const n = mensual > 0 ? r2(monto / mensual) : 1; return Number.isInteger(n) && n >= 1 ? n : 1; }
+
+// Cómo queda el servicio si se anota este pago. x: la vista; el pago que se está editando se pasa en `sin` para no contarlo dos veces.
+export function previaPago(x, { concepto, monto, instalacion, sin }) {
+  const v = { ...x, pagos: (x.pagos || []).filter(p => p !== sin) };
+  if (instalacion != null) v.instalacion = instalacion;
+  if (concepto !== 'Instalación') return { meses: mesesDe(monto, v.mensual), exacto: v.mensual > 0 && Number.isInteger(r2(monto / v.mensual)) && monto > 0 };
+  const total = +v.instalacion || 0, antes = pagadoInstalacion(v), lleva = r2(antes + (+monto || 0));
+  return { total, antes, lleva, falta: r2(Math.max(0, total - lleva)), sobra: r2(Math.max(0, lleva - total)), pct: total ? Math.min(100, (lleva / total) * 100) : 0 };
+}
+
+// Pagos anotados como mensualidad que parecen de la instalación: más altos que un mes y caben en lo que falta.
+export function pagosPorRevisar(x) {
+  let falta = faltaInstalacion(x);
+  const altos = pagosDe(x, 'Mensualidad').filter(p => +p.monto > (+x.mensual || 0) && !p.revisado).sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || a.monto - b.monto);
+  const mover = altos.filter(p => { if (p.monto > falta) return false; falta = r2(falta - p.monto); return true; });
+  // Igual al precio completo cuando ya está cubierto con otros pagos: casi siempre es la suma anotada otra vez.
+  const repetidos = falta > 0 || !(x.instalacion > 0) ? [] : altos.filter(p => !mover.includes(p) && +p.monto === +x.instalacion);
+  return { mover, repetidos };
+}
+// Antes de borrar pagos o pasarlos a instalación: si ya estaban contados al fijar la fecha de cobro, se descuentan para que el próximo pago sí la mueva.
+export function descontarDeBase(sv, pagos, ids) {
+  const base = sv.baseMensualidades || 0;
+  let van = 0, quitar = 0;
+  for (const p of pagosDe({ pagos }, 'Mensualidad')) {
+    const n = p.meses || 1;
+    van += n;
+    if (van <= base && ids.includes(p.id)) quitar += n;
+  }
+  sv.baseMensualidades = base - quitar;
+}
 export const pagadoServicio = x => suma(x.pagos || []);
 
 // Día del mes con tope en el último día (el 31 en febrero es el 28).
@@ -87,17 +122,17 @@ export function marcarPublicada(sv, fecha, pagos = sv.pagos) {
   sv.publicada = fecha;
   sv.inicioCobro = primerCobro(fecha, sv.diaCobro);
   if (!sv.diaCobro) sv.diaCobro = aFecha(sv.inicioCobro).getDate();
-  sv.baseMensualidades = pagosDe({ pagos }, 'Mensualidad').length;
+  sv.baseMensualidades = mesesPagados({ pagos });
 }
 
 // Fija el próximo cobro a mano: esa fecha pasa a ser la siguiente mensualidad.
 export function fijarProximoCobro(sv, fecha, pagos = sv.pagos) {
   sv.inicioCobro = fecha; sv.diaCobro = aFecha(fecha).getDate();
-  sv.baseMensualidades = pagosDe({ pagos }, 'Mensualidad').length;
+  sv.baseMensualidades = mesesPagados({ pagos });
 }
 
 export function vencimiento(x, k) { return x.inicioCobro ? sumarMeses(x.inicioCobro, k, x.diaCobro) : null; }
-const pagadas = x => pagosDe(x, 'Mensualidad').length - (x.baseMensualidades || 0);
+const pagadas = x => mesesPagados(x) - (x.baseMensualidades || 0);
 export const proximaMensualidad = x => (cobraMensual(x) && x.mensual > 0 && x.inicioCobro ? vencimiento(x, Math.max(0, pagadas(x))) : null);
 
 export function mensualidadesVencidas(x, hoy) {
